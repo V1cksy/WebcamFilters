@@ -1,0 +1,10 @@
+build/
+captures/
+models/*.onnx
+imgui.ini
+/*.obj
+*.exe
+*.pdb
+*.user
+.vs/
+!assets/canonical_face_model.obj
