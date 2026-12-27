@@ -11,7 +11,8 @@ uniform int uMirrorX;
 
 // Modular independent layer uniforms!
 uniform int uPass;          // -1 = Depth Occluder, 0 = Independent Makeup Layer, 1 = Independent 3D Mesh Accessory Layer
-uniform int uMakeupStyle;   // 0=Bare, 1=SnowNatural, 2=SnowIdol, 3=GothGlam, 4=VintageSunkissed, 5=PeachDaily, 6=AnimeDoll
+uniform int uMakeupStyle;   // 0=Bare, 1=AnimeDoll, 2=SnowNatural, 3=SnowIdol, 4=CoquettePink, 5=Y2KFrost,
+                            // 6=GothGlam, 7=VintageSunkissed, 8=PeachDaily, 9=Custom
 uniform int uAccessoryType; // 1=NoseBandAid, 4=SoftKitty3D, 9=ButterflyPearls, 10=StarFreckles, 12=CyberCircuits
 uniform float uAccessoryScale;
 uniform float uBandAidAspect;
@@ -33,6 +34,13 @@ uniform float uMakeupShadow;
 uniform float uMakeupLashes;
 uniform float uMakeupShimmer;
 uniform float uMakeupFreckles;
+
+// Personalized Custom Makeup RGB colors (used when uMakeupStyle == 9!)
+uniform vec3 uCustomLipColor;
+uniform vec3 uCustomShadowColor;
+uniform vec3 uCustomAegyoColor;
+uniform vec3 uCustomBlushColor;
+uniform vec3 uCustomFreckleColor;
 
 out vec4 FragColor;
 
@@ -292,60 +300,85 @@ void runMakeupPass(vec2 uv, float vis) {
     float innerW = 0.0;
     float lipMask = computeExactLipMask(sym, innerW);
 
-    // Palette selector (defaults to Anime Doll / Rose-Mauve when Bare Face + manual sliders are raised!)
-    int pal = (uMakeupStyle == 0) ? 6 : uMakeupStyle;
+    // Palette selector (defaults to Anime Doll palette when Bare Face + manual sliders are raised!)
+    // 1=AnimeDoll, 2=SnowNatural, 3=SnowIdol, 4=CoquettePink, 5=Y2KFrost, 6=GothGlam, 7=VintageSunkissed, 8=PeachDaily, 9=Custom
+    int pal = (uMakeupStyle == 0) ? 1 : uMakeupStyle;
 
     // 1. CHEEK BLUSH (Independent!)
     if (uMakeupBlush > 0.005) {
-        if (pal == 6) {
+        if (pal == 9) {
+            float igariHigh = exp(-pow((sym.x - 0.215) / 0.098, 2.0) - pow((sym.y - 0.525) / 0.068, 2.0));
+            float blushM = clamp(atlas.a * 0.44 + igariHigh * 0.30, 0.0, 0.62) * uMakeupBlush;
+            col = applyCosmetic(col, uCustomBlushColor, blushM, 0.16);
+        } else if (pal == 1) {
             // Anime Doll: high dreamy strawberry-rose Igari cheek blush right beneath outer eyes!
             float igariHigh = exp(-pow((sym.x - 0.215) / 0.098, 2.0) - pow((sym.y - 0.525) / 0.068, 2.0));
             float blushM = clamp(atlas.a * 0.42 + igariHigh * 0.34, 0.0, 0.62) * uMakeupBlush;
             col = applyCosmetic(col, vec3(0.97, 0.44, 0.55), blushM, 0.14);
-        } else if (pal == 1) {
-            col = applyCosmetic(col, vec3(0.96, 0.48, 0.58), atlas.a * 0.38 * uMakeupBlush, 0.10);
-        } else if (pal == 2) {
-            col = applyCosmetic(col, vec3(0.96, 0.52, 0.65), atlas.a * 0.36 * uMakeupBlush, 0.10);
-        } else if (pal == 3) {
-            col = applyCosmetic(col, vec3(0.82, 0.36, 0.48), atlas.a * 0.40 * uMakeupBlush, 0.20);
         } else if (pal == 4) {
+            // Coquette Pink: airy balletcore baby-pink high blush
+            float igariHigh = exp(-pow((sym.x - 0.210) / 0.105, 2.0) - pow((sym.y - 0.532) / 0.066, 2.0));
+            col = applyCosmetic(col, vec3(1.00, 0.58, 0.72), clamp(atlas.a * 0.38 + igariHigh * 0.36, 0.0, 0.62) * uMakeupBlush, 0.10);
+        } else if (pal == 5) {
+            // Y2K Frost: cool rosy-mauve cheek flush
+            col = applyCosmetic(col, vec3(0.90, 0.48, 0.70), atlas.a * 0.40 * uMakeupBlush, 0.14);
+        } else if (pal == 2) {
+            col = applyCosmetic(col, vec3(0.96, 0.48, 0.58), atlas.a * 0.38 * uMakeupBlush, 0.10);
+        } else if (pal == 3) {
+            col = applyCosmetic(col, vec3(0.96, 0.52, 0.65), atlas.a * 0.36 * uMakeupBlush, 0.10);
+        } else if (pal == 6) {
+            col = applyCosmetic(col, vec3(0.82, 0.36, 0.48), atlas.a * 0.40 * uMakeupBlush, 0.20);
+        } else if (pal == 7) {
             col = applyCosmetic(col, vec3(0.95, 0.46, 0.40), atlas.a * 0.42 * uMakeupBlush, 0.20);
         } else {
             col = applyCosmetic(col, vec3(0.98, 0.54, 0.48), atlas.a * 0.40 * uMakeupBlush, 0.14);
         }
     }
 
-    // 2. SEPARATE NOSE-TIP & BRIDGE BLUSH + CUTE SATIN NOSE TIP GLOW (matching ref_face_zoom.png!)
+    // 2. SEPARATE NOSE-TIP & BRIDGE BLUSH + CUTE SATIN NOSE TIP GLOW
     if (uMakeupNoseBlush > 0.005) {
-        // Exact canonical nose tip = (0.00, 0.473), lower bridge = (0.00, 0.502)
         float noseTipM = exp(-pow(sym.x / 0.062, 2.0) - pow((sym.y - 0.484) / 0.044, 2.0));
         float noseBrM  = exp(-pow(sym.x / 0.046, 2.0) - pow((sym.y - 0.522) / 0.042, 2.0));
         float nBlush = clamp(noseTipM * 0.44 + noseBrM * 0.18, 0.0, 0.54) * uMakeupNoseBlush;
-        vec3 nCol = (pal == 4 || pal == 5) ? vec3(0.95, 0.46, 0.40) : vec3(0.96, 0.42, 0.50);
+        vec3 nCol = vec3(0.96, 0.42, 0.50);
+        if (pal == 9)      nCol = uCustomBlushColor;
+        else if (pal == 4) nCol = vec3(1.00, 0.58, 0.72);
+        else if (pal == 5) nCol = vec3(0.90, 0.48, 0.70);
+        else if (pal == 7 || pal == 8) nCol = vec3(0.95, 0.46, 0.40);
         col = applyCosmetic(col, nCol, nBlush, 0.18);
 
-        // Subtle cute dewy satin dot right on the tip of the nose!
         float tipShine = exp(-pow(sym.x / 0.020, 2.0) - pow((sym.y - 0.473) / 0.017, 2.0));
-        col = applySatinScreen(col, vec3(1.0, 0.94, 0.92), tipShine * 0.22 * min(uMakeupNoseBlush, 1.1));
+        col = applySatinScreen(col, vec3(1.0, 0.94, 0.92), tipShine * 0.18 * min(uMakeupNoseBlush, 1.1));
     }
 
     // 3. SEPARATE EYESHADOW (Upper lid + outer-V flush!)
     if (uMakeupShadow > 0.005) {
-        if (pal == 6) {
-            // Anime Doll: delicate rose-pink upper wash + soft pink outer-corner blend into blush!
-            float outerRose = exp(-pow((sym.x - 0.238) / 0.056, 2.0) - pow((sym.y - 0.618) / 0.036, 2.0));
+        float outerRose = exp(-pow((sym.x - 0.238) / 0.056, 2.0) - pow((sym.y - 0.618) / 0.036, 2.0));
+        if (pal == 9) {
+            vec3 deeperShadow = uCustomShadowColor * 0.82;
+            col = applyCosmetic(col, uCustomShadowColor, (atlas.r * 0.42 + outerRose * 0.28) * uMakeupShadow, 0.26);
+            col = applyCosmetic(col, deeperShadow, atlas.g * 0.30 * uMakeupShadow, 0.28);
+        } else if (pal == 1) {
             col = applyCosmetic(col, vec3(0.92, 0.52, 0.62), (atlas.r * 0.34 + outerRose * 0.28) * uMakeupShadow, 0.18);
             col = applyCosmetic(col, vec3(0.84, 0.48, 0.56), atlas.g * 0.26 * uMakeupShadow, 0.20);
-        } else if (pal == 1) {
+        } else if (pal == 4) {
+            // Coquette Pink: soft pastel ballet rose-peach lid shadow
+            col = applyCosmetic(col, vec3(0.98, 0.66, 0.76), (atlas.r * 0.36 + outerRose * 0.24) * uMakeupShadow, 0.14);
+            col = applyCosmetic(col, vec3(0.90, 0.58, 0.68), atlas.g * 0.24 * uMakeupShadow, 0.16);
+        } else if (pal == 5) {
+            // Y2K Frost: cool pastel lavender-silver lid shadow
+            col = applyCosmetic(col, vec3(0.70, 0.62, 0.94), (atlas.r * 0.42 + outerRose * 0.22) * uMakeupShadow, 0.24);
+            col = applyCosmetic(col, vec3(0.58, 0.50, 0.80), atlas.g * 0.28 * uMakeupShadow, 0.24);
+        } else if (pal == 2) {
             col = applyCosmetic(col, vec3(0.82, 0.54, 0.60), atlas.r * 0.34 * uMakeupShadow, 0.16);
             col = applyCosmetic(col, vec3(0.76, 0.50, 0.56), atlas.g * 0.24 * uMakeupShadow, 0.18);
-        } else if (pal == 2) {
+        } else if (pal == 3) {
             col = applyCosmetic(col, vec3(0.78, 0.60, 0.64), atlas.r * 0.30 * uMakeupShadow, 0.16);
             col = applyCosmetic(col, vec3(0.64, 0.50, 0.55), atlas.g * 0.26 * uMakeupShadow, 0.22);
-        } else if (pal == 3) {
+        } else if (pal == 6) {
             col = applyCosmetic(col, vec3(0.42, 0.24, 0.40), atlas.r * 0.48 * uMakeupShadow, 0.36);
             col = applyCosmetic(col, vec3(0.30, 0.18, 0.32), atlas.g * 0.36 * uMakeupShadow, 0.42);
-        } else if (pal == 4) {
+        } else if (pal == 7) {
             col = applyCosmetic(col, vec3(0.82, 0.56, 0.48), atlas.r * 0.28 * uMakeupShadow, 0.18);
             col = applyCosmetic(col, vec3(0.72, 0.48, 0.42), atlas.g * 0.20 * uMakeupShadow, 0.20);
         } else {
@@ -356,20 +389,32 @@ void runMakeupPass(vec2 uv, float vis) {
 
     // 4. SEPARATE AEGYO-SAL & SHIMMER (Under-eye cushion + inner tear-duct highlight + lid pearl!)
     if (uMakeupShimmer > 0.005) {
-        if (pal == 6) {
-            // Anime/Douyin Aegyo-Sal: pale warm champagne-pearl cushion under lower lashline (lm 145 y=0.599 -> cushion y=0.578)
-            float aegyoCushion = exp(-pow((sym.x - 0.152) / 0.056, 2.0) - pow((sym.y - 0.579) / 0.013, 2.0));
-            float aegyoCrease  = exp(-pow((sym.x - 0.154) / 0.058, 2.0) - pow((sym.y - 0.560) / 0.009, 2.0));
-            float innerSpark   = exp(-pow((sym.x - 0.084) / 0.020, 2.0) - pow((sym.y - 0.610) / 0.018, 2.0));
+        float aegyoCushion = exp(-pow((sym.x - 0.152) / 0.056, 2.0) - pow((sym.y - 0.579) / 0.013, 2.0));
+        float aegyoCrease  = exp(-pow((sym.x - 0.154) / 0.058, 2.0) - pow((sym.y - 0.560) / 0.009, 2.0));
+        float innerSpark   = exp(-pow((sym.x - 0.084) / 0.020, 2.0) - pow((sym.y - 0.610) / 0.018, 2.0));
+
+        if (pal == 9) {
+            // Personalized Custom Aegyo-Sal & Shimmer Color!
+            col = applyCosmetic(col, vec3(0.72, 0.54, 0.52), aegyoCrease * 0.24 * uMakeupShimmer, 0.24);
+            col = applySatinScreen(col, uCustomAegyoColor, (aegyoCushion * 0.30 + innerSpark * 0.26 + atlas.b * 0.18) * uMakeupShimmer);
+            col = applyMicroGlitterScreen(col, uv, clamp(aegyoCushion * 0.90 + innerSpark * 0.95 + atlas.b * 0.55, 0.0, 1.0),
+                                          uMakeupShimmer * 0.55, uCustomAegyoColor, mix(uCustomAegyoColor, vec3(1.0), 0.5));
+        } else if (pal == 1 || pal == 4) {
+            vec3 pearlC = (pal == 4) ? vec3(1.0, 0.91, 0.96) : vec3(1.0, 0.94, 0.91);
             col = applyCosmetic(col, vec3(0.72, 0.54, 0.52), aegyoCrease * 0.26 * uMakeupShimmer, 0.24);
-            col = applySatinScreen(col, vec3(1.0, 0.94, 0.91), (aegyoCushion * 0.24 + innerSpark * 0.22 + atlas.b * 0.12) * uMakeupShimmer);
+            col = applySatinScreen(col, pearlC, (aegyoCushion * 0.24 + innerSpark * 0.22 + atlas.b * 0.14) * uMakeupShimmer);
             col = applyMicroGlitterScreen(col, uv, clamp(aegyoCushion * 0.85 + innerSpark * 0.90 + atlas.b * 0.45, 0.0, 1.0),
-                                          uMakeupShimmer * 0.42, vec3(1.0, 0.95, 0.90), vec3(1.0, 0.90, 0.96));
-        } else if (pal == 2) {
+                                          uMakeupShimmer * 0.45, pearlC, vec3(1.0, 0.92, 0.98));
+        } else if (pal == 5) {
+            // Y2K Frost: icy silver-lavender iridescent shimmer!
+            col = applySatinScreen(col, vec3(0.84, 0.88, 1.0), (atlas.b * 0.32 + innerSpark * 0.32 + aegyoCushion * 0.22) * uMakeupShimmer);
+            col = applyMicroGlitterScreen(col, uv, clamp(atlas.b + aegyoCushion * 0.75 + innerSpark, 0.0, 1.0),
+                                          uMakeupShimmer * 0.90, vec3(0.82, 0.92, 1.0), vec3(0.95, 0.86, 1.0));
+        } else if (pal == 3) {
             col = applySatinScreen(col, vec3(0.88, 0.92, 0.98), atlas.b * 0.24 * uMakeupShimmer);
             col = applyMicroGlitterScreen(col, uv, atlas.b * 1.0, uMakeupShimmer * 0.85,
                                           vec3(0.86, 0.94, 1.0), vec3(1.0, 0.94, 0.98));
-        } else if (pal == 3) {
+        } else if (pal == 6) {
             col = applyMicroGlitterScreen(col, uv, atlas.b * 0.80, uMakeupShimmer * 0.55,
                                           vec3(0.84, 0.80, 1.0), vec3(0.96, 0.78, 0.92));
         } else {
@@ -379,25 +424,35 @@ void runMakeupPass(vec2 uv, float vis) {
         }
     }
 
-    // 5. SEPARATE LIP TINT (Plump Doll Berry-Rose gradient in Anime Doll; zero-lag teeth protection!)
+    // 5. SEPARATE LIP TINT (Presets + Personalized Custom Lip Color; zero-lag teeth protection!)
     if (uMakeupLip > 0.005) {
         vec3 outerLip = vec3(0.88, 0.44, 0.50);
         vec3 innerLip = vec3(0.72, 0.24, 0.32);
         float baseA = 0.38, innerA = 0.26, depthW = 0.22, innerDepth = 0.18;
-        if (pal == 6) {
-            // Anime Doll: lush juicy strawberry-berry rose matching ref_face_zoom.png!
-            outerLip = vec3(0.92, 0.28, 0.46);
-            innerLip = vec3(0.74, 0.12, 0.28);
+        if (pal == 9) {
+            outerLip = uCustomLipColor;
+            innerLip = uCustomLipColor * 0.72;
+            baseA = 0.48; innerA = 0.28; depthW = 0.30; innerDepth = 0.20;
+        } else if (pal == 1) {
+            outerLip = vec3(0.92, 0.28, 0.46); innerLip = vec3(0.74, 0.12, 0.28);
             baseA = 0.46; innerA = 0.30; depthW = 0.28; innerDepth = 0.22;
-        } else if (pal == 2) {
-            outerLip = vec3(0.90, 0.46, 0.54); innerLip = vec3(0.74, 0.26, 0.38);
+        } else if (pal == 4) {
+            // Coquette Pink: soft petal-pink doll lip gradient
+            outerLip = vec3(0.98, 0.54, 0.68); innerLip = vec3(0.88, 0.32, 0.50);
+            baseA = 0.44; innerA = 0.26; depthW = 0.20; innerDepth = 0.18;
+        } else if (pal == 5) {
+            // Y2K Frost: cool berry-mauve lip
+            outerLip = vec3(0.82, 0.38, 0.64); innerLip = vec3(0.58, 0.18, 0.44);
+            baseA = 0.46; innerA = 0.26; depthW = 0.28; innerDepth = 0.18;
         } else if (pal == 3) {
+            outerLip = vec3(0.90, 0.46, 0.54); innerLip = vec3(0.74, 0.26, 0.38);
+        } else if (pal == 6) {
             outerLip = vec3(0.58, 0.16, 0.26); innerLip = vec3(0.28, 0.06, 0.14);
             baseA = 0.50; innerA = 0.28; depthW = 0.42; innerDepth = 0.22;
-        } else if (pal == 4) {
+        } else if (pal == 7) {
             outerLip = vec3(0.92, 0.46, 0.44); innerLip = vec3(0.78, 0.28, 0.30);
             baseA = 0.36; innerA = 0.22; depthW = 0.26; innerDepth = 0.0;
-        } else if (pal == 5) {
+        } else if (pal == 8) {
             outerLip = vec3(0.94, 0.48, 0.44); innerLip = vec3(0.78, 0.26, 0.26);
             baseA = 0.38; innerA = 0.24; depthW = 0.24; innerDepth = 0.0;
         }
@@ -405,21 +460,17 @@ void runMakeupPass(vec2 uv, float vis) {
         col = applyCosmetic(col, lipCol, lipMask * (baseA + innerA * innerW) * uMakeupLip, depthW + innerDepth * innerW);
     }
 
-    // 6. SEPARATE GLASSY WET-LIP GLOSS (matching the plump glossy specular sheen in ref_face_zoom.png!)
+    // 6. OPTIONAL SUBTLE SATIN LIP BALM SHEEN (OFF by default at 0.00 — subtle natural hydration, zero fake white blobs!)
     if (uMakeupLipGloss > 0.005) {
-        // Plump lower-lip glassy crescent + delicate cupid's-bow micro highlight!
-        float lowerSheen = pow(1.0 - smoothstep(0.0, 0.021, length((sym - vec2(0.022, 0.285)) * vec2(0.68, 1.55))), 2.2);
-        float lowerSpec  = pow(1.0 - smoothstep(0.0, 0.011, length((sym - vec2(0.016, 0.288)) * vec2(0.55, 1.85))), 3.2);
-        float bowSheen   = pow(1.0 - smoothstep(0.0, 0.014, length((sym - vec2(0.020, 0.336)) * vec2(0.85, 1.75))), 2.6);
-        float glossVal = clamp(lowerSheen * 0.26 + lowerSpec * 0.36 + bowSheen * 0.16, 0.0, 0.62) * lipMask * uMakeupLipGloss;
-        col = applySatinScreen(col, vec3(1.0, 0.93, 0.96), glossVal);
+        float softBalm = exp(-pow((sym.x) / 0.055, 2.0) - pow((sym.y - 0.287) / 0.018, 2.0));
+        col = applySatinScreen(col, vec3(1.0, 0.90, 0.93), softBalm * 0.18 * lipMask * min(uMakeupLipGloss, 1.2));
     }
 
-    // 7. SEPARATE WARM SKIN-TONE CINNAMON FRECKLES (over blush & nose bridge — warm brown, NEVER black, NEVER invisible!)
+    // 7. SEPARATE WARM SKIN-TONE CINNAMON FRECKLES (customizable tint in Custom mode!)
     if (uMakeupFreckles > 0.005) {
         float freck = computeOrganicSunFreckles(uv, sym);
-        // Skin-adaptive warm cinnamon-tan melanin: clearly visible warm brown on the darker side of live skin tone!
-        vec3 warmCinnamon = col * vec3(0.76, 0.50, 0.36) + vec3(0.055, 0.016, 0.004);
+        vec3 freckMul = (pal == 9) ? clamp(uCustomFreckleColor, vec3(0.20), vec3(1.0)) : vec3(0.76, 0.50, 0.36);
+        vec3 warmCinnamon = col * freckMul + vec3(0.055, 0.016, 0.004);
         col = mix(col, warmCinnamon, clamp(freck * 0.88 * uMakeupFreckles, 0.0, 0.86));
     }
 

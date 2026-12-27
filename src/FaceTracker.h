@@ -99,7 +99,12 @@ private:
     bool RunFaceMesh(const FrameRGB& frame, const Roi& roi,
                      std::array<glm::vec3, kFaceMeshLandmarkCount>& outLandmarksNorm,
                      float& outConfidence);
-    void ComputeAnchorsAndExpressions(FaceTrackingResult& res, float aspectRatio, float dtSeconds);
+    void RefineEyeContoursPhotometric(const FrameRGB& frame,
+                                      std::array<glm::vec3, kFaceMeshLandmarkCount>& landmarksNorm,
+                                      float& outPhotoLeftClosed,
+                                      float& outPhotoRightClosed) const;
+    void ComputeAnchorsAndExpressions(FaceTrackingResult& res, float aspectRatio, float dtSeconds,
+                                      float photoLeftClosed, float photoRightClosed);
     Roi RoiFromLandmarks(const std::array<glm::vec3, kFaceMeshLandmarkCount>& lms, int imgW, int imgH) const;
 
     static void GenerateBlazeFaceAnchors(std::vector<Anchor>& anchors);

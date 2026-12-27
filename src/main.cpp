@@ -94,17 +94,18 @@ std::filesystem::path ResolveAssetDir(const char* argv0, const std::string& fold
 const char* ColorFilterName(ColorFilterType t) {
     switch (t) {
         case ColorFilterType::SnowMilky:      return "SNOW Milky";
+        case ColorFilterType::StrawberryMilk: return "Berry Milk";
         case ColorFilterType::VintageFilm:    return "Vintage 35mm";
         case ColorFilterType::SoftProMist:    return "Soft Pro-Mist";
-        case ColorFilterType::StrawberryMilk: return "Berry Milk";
-        case ColorFilterType::GoldenHour:     return "Golden Hour";
-        case ColorFilterType::FujiClassic:    return "Fuji Classic";
         case ColorFilterType::SakuraDream:    return "Sakura Dream";
-        case ColorFilterType::MatchaCream:    return "Matcha Cream";
-        case ColorFilterType::MidnightBlue:   return "Midnight Blue";
+        case ColorFilterType::FujiClassic:    return "Fuji Classic";
         case ColorFilterType::CoolEditorial:  return "Cool Editorial";
         case ColorFilterType::CyberNeon:      return "Cyber Neon";
         case ColorFilterType::ComicInk:       return "Comic Ink";
+        case ColorFilterType::MangaTone:      return "Manga Tone";
+        case ColorFilterType::PopArtComic:    return "Pop Art";
+        case ColorFilterType::AnimePainterly: return "Anime Paint";
+        case ColorFilterType::NeonSketch:     return "Neon Sketch";
         default:                              return "None";
     }
 }
@@ -114,9 +115,12 @@ const char* MakeupStyleName(MakeupStyle t) {
         case MakeupStyle::AnimeDoll:        return "Anime Doll";
         case MakeupStyle::SnowNatural:      return "SNOW Natural";
         case MakeupStyle::SnowIdol:         return "SNOW Idol";
+        case MakeupStyle::CoquettePink:     return "Coquette";
+        case MakeupStyle::Y2KFrost:         return "Y2K Frost";
         case MakeupStyle::GothGlam:         return "Goth Glam";
         case MakeupStyle::VintageSunkissed: return "Sunkissed";
         case MakeupStyle::PeachDaily:       return "Peach Daily";
+        case MakeupStyle::Custom:           return "Custom";
         default:                            return "Bare Face";
     }
 }
@@ -614,6 +618,10 @@ int main(int argc, char** argv) {
                 layerChip("Filter", ColorFilterName(params.colorFilter), ImVec4(0.98f, 0.76f, 0.48f, 1.0f),
                           [&]() { params.colorFilter = ColorFilterType::None; });
             }
+            if (params.filmGrain > 0.01f) {
+                layerChip("Grain", "35mm", ImVec4(0.84f, 0.82f, 0.76f, 1.0f),
+                          [&]() { params.filmGrain = 0.0f; });
+            }
             if (params.makeupStyle != MakeupStyle::None) {
                 layerChip("Makeup", MakeupStyleName(params.makeupStyle), ImVec4(1.0f, 0.62f, 0.78f, 1.0f),
                           [&]() {
@@ -643,6 +651,7 @@ int main(int argc, char** argv) {
             ImGui::SameLine(barW - 188.0f);
             if (ImGui::Button("Reset", ImVec2(66.0f, 28.0f))) {
                 params.colorFilter = ColorFilterType::None;
+                params.filmGrain   = 0.0f;
                 params.makeupStyle = MakeupStyle::None;
                 params.accessory   = AccessoryType::None;
                 params.warp        = WarpType::None;
@@ -726,28 +735,29 @@ int main(int argc, char** argv) {
         const float colCardW = (innerW - 8.0f) * 0.5f;
 
         // ---------------------------------------------------------------------
-        // TAB 1: COLOR FILTERS & ATMOSPHERE (Applied ABOVE Makeup & 3D Props!)
+        // TAB 1: COLOR FILTERS & STANDALONE FILM GRAIN (Applied ABOVE Makeup & Props!)
         // ---------------------------------------------------------------------
         if (activeTab == StudioTab::Filter) {
-            ImGui::TextDisabled("COLOR FILTERS (GRADED OVER MAKEUP & PROPS)");
+            ImGui::TextDisabled("FILTERS & ART STYLES (ABOVE MAKEUP)");
             ImGui::Spacing();
 
-            ImGui::BeginChild("##FiltersScroll", ImVec2(0, std::max(220.0f, stageH - 196.0f)), false);
+            ImGui::BeginChild("##FiltersScroll", ImVec2(0, std::max(210.0f, stageH - 226.0f)), false);
             struct FilterCard { ColorFilterType type; const char* title; const char* sub; ImU32 top; ImU32 bot; };
             const FilterCard cards[] = {
                 {ColorFilterType::None,           "None",           "Raw HD",       IM_COL32(72, 78, 96, 255),   IM_COL32(42, 46, 60, 255)},
                 {ColorFilterType::SnowMilky,      "SNOW Milky",     "Airy Glow",    IM_COL32(255, 228, 238, 255),IM_COL32(226, 178, 200, 255)},
                 {ColorFilterType::StrawberryMilk, "Berry Milk",     "K-Pastel",     IM_COL32(255, 192, 214, 255),IM_COL32(236, 134, 172, 255)},
-                {ColorFilterType::VintageFilm,    "Vintage 35mm",   "Warm Grain",   IM_COL32(238, 170, 126, 255),IM_COL32(166, 92, 72, 255)},
-                {ColorFilterType::GoldenHour,     "Golden Hour",    "Sunset Glow",  IM_COL32(255, 204, 118, 255),IM_COL32(218, 128, 66, 255)},
+                {ColorFilterType::VintageFilm,    "Vintage 35mm",   "Warm Film",    IM_COL32(238, 170, 126, 255),IM_COL32(166, 92, 72, 255)},
                 {ColorFilterType::SoftProMist,    "Soft Pro-Mist",  "Dreamy Halo",  IM_COL32(252, 214, 218, 255),IM_COL32(214, 152, 168, 255)},
                 {ColorFilterType::SakuraDream,    "Sakura Dream",   "Rose Lilac",   IM_COL32(250, 196, 232, 255),IM_COL32(198, 138, 220, 255)},
                 {ColorFilterType::FujiClassic,    "Fuji Classic",   "Teal Chrome",  IM_COL32(142, 208, 196, 255),IM_COL32(66, 126, 124, 255)},
-                {ColorFilterType::MatchaCream,    "Matcha Cream",   "Seoul Matte",  IM_COL32(204, 224, 184, 255),IM_COL32(130, 154, 118, 255)},
-                {ColorFilterType::MidnightBlue,   "Midnight Blue",  "Twilight",     IM_COL32(98, 138, 228, 255), IM_COL32(34, 52, 118, 255)},
                 {ColorFilterType::CoolEditorial,  "Cool Editorial", "Crisp Moody",  IM_COL32(148, 164, 208, 255),IM_COL32(74, 86, 122, 255)},
+                {ColorFilterType::ComicInk,       "Comic Ink",      "Cel Shade",    IM_COL32(246, 118, 122, 255),IM_COL32(138, 48, 86, 255)},
+                {ColorFilterType::MangaTone,      "Manga Tone",     "Pastel Dots",  IM_COL32(255, 198, 218, 255),IM_COL32(158, 92, 140, 255)},
+                {ColorFilterType::PopArtComic,    "Pop Art",        "Spider Comic", IM_COL32(255, 214, 64, 255), IM_COL32(214, 48, 126, 255)},
+                {ColorFilterType::AnimePainterly, "Anime Paint",    "Soft Cel",     IM_COL32(168, 218, 255, 255),IM_COL32(228, 156, 198, 255)},
+                {ColorFilterType::NeonSketch,     "Neon Sketch",    "Glow Lines",   IM_COL32(46, 234, 255, 255), IM_COL32(214, 38, 168, 255)},
                 {ColorFilterType::CyberNeon,      "Cyber Neon",     "RGB Glitch",   IM_COL32(46, 214, 245, 255), IM_COL32(150, 38, 198, 255)},
-                {ColorFilterType::ComicInk,       "Comic Ink",      "Cel Shade",    IM_COL32(240, 118, 118, 255),IM_COL32(138, 48, 86, 255)},
             };
 
             const float fCardW = (ImGui::GetContentRegionAvail().x - 8.0f) * 0.5f;
@@ -755,7 +765,7 @@ int main(int argc, char** argv) {
                 if (i % 2 == 1) ImGui::SameLine(0, 8.0f);
                 if (DrawStudioCard(cards[i].title, cards[i].title, cards[i].sub,
                                    params.colorFilter == cards[i].type,
-                                   cards[i].top, cards[i].bot, 0, 1.0f, fCardW, 54.0f)) {
+                                   cards[i].top, cards[i].bot, 0, 1.0f, fCardW, 52.0f)) {
                     params.colorFilter = cards[i].type;
                 }
             }
@@ -764,38 +774,57 @@ int main(int argc, char** argv) {
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
-            ImGui::TextDisabled("FILTER CONTROLS");
+            ImGui::TextColored(accentRose, "FILTER & STANDALONE FILM GRAIN");
             ImGui::Spacing();
             ImGui::PushItemWidth(innerW - 98.0f);
             ImGui::SliderFloat("Strength",   &params.filterStrength, 0.0f, 1.2f, "%.2f");
-            if (params.colorFilter == ColorFilterType::VintageFilm) {
-                ImGui::SliderFloat("35mm Grain", &params.filmGrain, 0.0f, 1.2f, "%.2f");
-            }
+            ImGui::SliderFloat("Film Grain", &params.filmGrain,      0.0f, 1.2f, "%.2f");
             ImGui::PopItemWidth();
+            // Quick 1-click Film Grain buttons (layers independently over ANY filter!)
+            const float gBtnW = (innerW - 18.0f) * 0.25f;
+            struct GrainPreset { const char* lbl; float val; };
+            const GrainPreset gp[4] = {{"Off", 0.0f}, {"Subtle", 0.35f}, {"35mm", 0.72f}, {"Heavy", 1.10f}};
+            for (int i = 0; i < 4; ++i) {
+                bool on = (std::fabs(params.filmGrain - gp[i].val) < 0.06f);
+                if (on) {
+                    ImGui::PushStyleColor(ImGuiCol_Button, accentRose);
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.06f, 0.05f, 0.08f, 1.0f));
+                }
+                if (ImGui::Button(gp[i].lbl, ImVec2(gBtnW, 24.0f))) params.filmGrain = gp[i].val;
+                if (on) ImGui::PopStyleColor(2);
+                if (i < 3) ImGui::SameLine(0, 6.0f);
+            }
         }
         // ---------------------------------------------------------------------
-        // TAB 2: INDEPENDENT MAKEUP STUDIO (every single part separately customizable!)
+        // TAB 2: INDEPENDENT MAKEUP STUDIO (Presets + Personalized Custom Color Mode!)
         // ---------------------------------------------------------------------
         else if (activeTab == StudioTab::Makeup) {
-            ImGui::TextDisabled("MAKEUP PRESET (SETS RECIPE - EDIT ANY PART BELOW)");
+            ImGui::TextDisabled("MAKEUP STYLES (OR CHOOSE CUSTOM COLORS)");
             ImGui::Spacing();
 
+            // Compact scrollable preset grid (10 styles including Coquette, Y2K Frost & Personalized Custom!)
+            ImGui::BeginChild("##MakeupPresetGrid", ImVec2(0, 168.0f), false);
             struct MakeupCard { MakeupStyle style; const char* title; const char* sub; ImU32 top; ImU32 bot; };
             const MakeupCard cards[] = {
                 {MakeupStyle::AnimeDoll,        "Anime Doll",   "Wing + Manga", IM_COL32(255, 134, 178, 255),IM_COL32(196, 56, 110, 255)},
-                {MakeupStyle::None,             "Bare Face",    "Zero All",     IM_COL32(72, 78, 96, 255),   IM_COL32(42, 46, 60, 255)},
+                {MakeupStyle::Custom,           "Custom",       "Pick Colors!", IM_COL32(255, 198, 92, 255), IM_COL32(192, 92, 246, 255)},
+                {MakeupStyle::CoquettePink,     "Coquette",     "Ballet Pink",  IM_COL32(255, 184, 212, 255),IM_COL32(236, 120, 164, 255)},
+                {MakeupStyle::Y2KFrost,         "Y2K Frost",    "Icy Lilac",    IM_COL32(196, 186, 255, 255),IM_COL32(138, 108, 214, 255)},
                 {MakeupStyle::SnowNatural,      "SNOW Natural", "Rose-Mauve",   IM_COL32(252, 160, 184, 255),IM_COL32(204, 96, 134, 255)},
                 {MakeupStyle::SnowIdol,         "SNOW Idol",    "Pearl Clear",  IM_COL32(188, 206, 255, 255),IM_COL32(214, 140, 238, 255)},
                 {MakeupStyle::GothGlam,         "Goth Glam",    "Plum & Wine",  IM_COL32(106, 40, 86, 255),  IM_COL32(34, 16, 44, 255)},
                 {MakeupStyle::VintageSunkissed, "Sunkissed",    "Warm Blush",   IM_COL32(240, 148, 126, 255),IM_COL32(182, 86, 74, 255)},
                 {MakeupStyle::PeachDaily,       "Peach Daily",  "Soft Coral",   IM_COL32(255, 182, 154, 255),IM_COL32(226, 114, 102, 255)},
+                {MakeupStyle::None,             "Bare Face",    "Zero All",     IM_COL32(72, 78, 96, 255),   IM_COL32(42, 46, 60, 255)},
             };
 
+            const float mCardW = (ImGui::GetContentRegionAvail().x - 8.0f) * 0.5f;
             for (size_t i = 0; i < std::size(cards); ++i) {
                 if (i % 2 == 1) ImGui::SameLine(0, 8.0f);
                 if (DrawStudioCard(cards[i].title, cards[i].title, cards[i].sub,
                                    params.makeupStyle == cards[i].style,
-                                   cards[i].top, cards[i].bot, 0, 1.0f, colCardW, 50.0f)) {
+                                   cards[i].top, cards[i].bot, 0, 1.0f, mCardW, 48.0f)) {
+                    MakeupStyle prevStyle = params.makeupStyle;
                     params.makeupStyle = cards[i].style;
                     if (cards[i].style == MakeupStyle::None) {
                         params.makeupBlush = 0.0f; params.makeupNoseBlush = 0.0f;
@@ -804,17 +833,59 @@ int main(int argc, char** argv) {
                         params.makeupLiner = 0.0f; params.makeupInnerLowerLiner = 0.0f;
                         params.makeupLashes = 0.0f; params.makeupLowerLashes = 0.0f;
                         params.makeupFreckles = 0.0f;
+                    } else if (cards[i].style == MakeupStyle::Custom) {
+                        // Seed sensible visible sliders if user switched from Bare Face!
+                        if (prevStyle == MakeupStyle::None) {
+                            params.makeupBlush = 0.55f; params.makeupNoseBlush = 0.30f;
+                            params.makeupLip = 0.62f;   params.makeupLipGloss = 0.00f;
+                            params.makeupEyeshadow = 0.48f; params.makeupShimmer = 0.50f;
+                            params.makeupLiner = 0.85f; params.makeupWing = 0.72f;
+                            params.makeupInnerLowerLiner = 0.50f;
+                            params.makeupLashes = 0.78f; params.makeupLowerLashes = 0.48f;
+                            params.makeupFreckles = 0.45f;
+                        }
                     } else if (cards[i].style == MakeupStyle::AnimeDoll) {
                         params.makeupBlush = 0.62f; params.makeupNoseBlush = 0.55f;
-                        params.makeupLip = 0.68f;   params.makeupLipGloss = 0.72f;
+                        params.makeupLip = 0.68f;   params.makeupLipGloss = 0.00f;
                         params.makeupEyeshadow = 0.44f; params.makeupShimmer = 0.46f;
                         params.makeupLiner = 0.88f; params.makeupWing = 0.78f;
                         params.makeupInnerLowerLiner = 0.68f;
                         params.makeupLashes = 0.82f; params.makeupLowerLashes = 0.56f;
                         params.makeupFreckles = 0.68f;
+                        params.customLipColor = glm::vec3(0.92f, 0.28f, 0.46f);
+                        params.customShadowColor = glm::vec3(0.92f, 0.52f, 0.62f);
+                        params.customAegyoColor = glm::vec3(1.00f, 0.94f, 0.91f);
+                        params.customBlushColor = glm::vec3(0.97f, 0.44f, 0.55f);
+                        params.customLinerColor = glm::vec3(0.06f, 0.045f, 0.055f);
+                    } else if (cards[i].style == MakeupStyle::CoquettePink) {
+                        params.makeupBlush = 0.66f; params.makeupNoseBlush = 0.42f;
+                        params.makeupLip = 0.58f;   params.makeupLipGloss = 0.00f;
+                        params.makeupEyeshadow = 0.44f; params.makeupShimmer = 0.52f;
+                        params.makeupLiner = 0.72f; params.makeupWing = 0.62f;
+                        params.makeupInnerLowerLiner = 0.35f;
+                        params.makeupLashes = 0.74f; params.makeupLowerLashes = 0.44f;
+                        params.makeupFreckles = 0.28f;
+                        params.customLipColor = glm::vec3(0.98f, 0.54f, 0.68f);
+                        params.customShadowColor = glm::vec3(0.98f, 0.66f, 0.76f);
+                        params.customAegyoColor = glm::vec3(1.00f, 0.91f, 0.96f);
+                        params.customBlushColor = glm::vec3(1.00f, 0.58f, 0.72f);
+                        params.customLinerColor = glm::vec3(0.18f, 0.10f, 0.12f);
+                    } else if (cards[i].style == MakeupStyle::Y2KFrost) {
+                        params.makeupBlush = 0.46f; params.makeupNoseBlush = 0.15f;
+                        params.makeupLip = 0.62f;   params.makeupLipGloss = 0.00f;
+                        params.makeupEyeshadow = 0.58f; params.makeupShimmer = 0.78f;
+                        params.makeupLiner = 0.86f; params.makeupWing = 0.84f;
+                        params.makeupInnerLowerLiner = 0.58f;
+                        params.makeupLashes = 0.78f; params.makeupLowerLashes = 0.46f;
+                        params.makeupFreckles = 0.00f;
+                        params.customLipColor = glm::vec3(0.82f, 0.38f, 0.64f);
+                        params.customShadowColor = glm::vec3(0.70f, 0.62f, 0.94f);
+                        params.customAegyoColor = glm::vec3(0.84f, 0.88f, 1.00f);
+                        params.customBlushColor = glm::vec3(0.90f, 0.48f, 0.70f);
+                        params.customLinerColor = glm::vec3(0.05f, 0.04f, 0.07f);
                     } else if (cards[i].style == MakeupStyle::SnowNatural) {
                         params.makeupBlush = 0.42f; params.makeupNoseBlush = 0.15f;
-                        params.makeupLip = 0.42f;   params.makeupLipGloss = 0.35f;
+                        params.makeupLip = 0.42f;   params.makeupLipGloss = 0.00f;
                         params.makeupEyeshadow = 0.28f; params.makeupShimmer = 0.28f;
                         params.makeupLiner = 0.45f; params.makeupWing = 0.40f;
                         params.makeupInnerLowerLiner = 0.18f;
@@ -822,7 +893,7 @@ int main(int argc, char** argv) {
                         params.makeupFreckles = 0.00f;
                     } else if (cards[i].style == MakeupStyle::SnowIdol) {
                         params.makeupBlush = 0.40f; params.makeupNoseBlush = 0.22f;
-                        params.makeupLip = 0.48f;   params.makeupLipGloss = 0.65f;
+                        params.makeupLip = 0.48f;   params.makeupLipGloss = 0.00f;
                         params.makeupEyeshadow = 0.34f; params.makeupShimmer = 0.72f;
                         params.makeupLiner = 0.62f; params.makeupWing = 0.55f;
                         params.makeupInnerLowerLiner = 0.38f;
@@ -830,15 +901,20 @@ int main(int argc, char** argv) {
                         params.makeupFreckles = 0.00f;
                     } else if (cards[i].style == MakeupStyle::GothGlam) {
                         params.makeupBlush = 0.38f; params.makeupNoseBlush = 0.00f;
-                        params.makeupLip = 0.76f;   params.makeupLipGloss = 0.22f;
+                        params.makeupLip = 0.76f;   params.makeupLipGloss = 0.00f;
                         params.makeupEyeshadow = 0.68f; params.makeupShimmer = 0.35f;
                         params.makeupLiner = 0.94f; params.makeupWing = 0.92f;
                         params.makeupInnerLowerLiner = 0.72f;
                         params.makeupLashes = 0.85f; params.makeupLowerLashes = 0.52f;
                         params.makeupFreckles = 0.00f;
+                        params.customLipColor = glm::vec3(0.54f, 0.14f, 0.24f);
+                        params.customShadowColor = glm::vec3(0.42f, 0.24f, 0.40f);
+                        params.customAegyoColor = glm::vec3(0.86f, 0.80f, 1.00f);
+                        params.customBlushColor = glm::vec3(0.82f, 0.36f, 0.48f);
+                        params.customLinerColor = glm::vec3(0.035f, 0.025f, 0.04f);
                     } else if (cards[i].style == MakeupStyle::VintageSunkissed) {
                         params.makeupBlush = 0.56f; params.makeupNoseBlush = 0.48f;
-                        params.makeupLip = 0.44f;   params.makeupLipGloss = 0.30f;
+                        params.makeupLip = 0.44f;   params.makeupLipGloss = 0.00f;
                         params.makeupEyeshadow = 0.26f; params.makeupShimmer = 0.18f;
                         params.makeupLiner = 0.35f; params.makeupWing = 0.35f;
                         params.makeupInnerLowerLiner = 0.12f;
@@ -846,7 +922,7 @@ int main(int argc, char** argv) {
                         params.makeupFreckles = 0.72f;
                     } else if (cards[i].style == MakeupStyle::PeachDaily) {
                         params.makeupBlush = 0.48f; params.makeupNoseBlush = 0.28f;
-                        params.makeupLip = 0.46f;   params.makeupLipGloss = 0.45f;
+                        params.makeupLip = 0.46f;   params.makeupLipGloss = 0.00f;
                         params.makeupEyeshadow = 0.28f; params.makeupShimmer = 0.26f;
                         params.makeupLiner = 0.42f; params.makeupWing = 0.42f;
                         params.makeupInnerLowerLiner = 0.15f;
@@ -855,16 +931,35 @@ int main(int argc, char** argv) {
                     }
                 }
             }
+            ImGui::EndChild();
 
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
 
-            // Clean scrollable inspector so ALL 12 separated makeup controls fit comfortably on any window height!
-            ImGui::BeginChild("##MakeupSlidersScroll", ImVec2(0, std::max(180.0f, stageH - 356.0f)), false);
+            // Clean scrollable inspector with Personalized Color Pickers (when Custom active) + all 12 sliders!
+            ImGui::BeginChild("##MakeupSlidersScroll", ImVec2(0, std::max(180.0f, stageH - 278.0f)), false);
             float slW = ImGui::GetContentRegionAvail().x - 106.0f;
-            ImGui::PushItemWidth(slW);
 
+            if (params.makeupStyle == MakeupStyle::Custom) {
+                ImGui::TextColored(ImVec4(1.0f, 0.80f, 0.38f, 1.0f), "PERSONALIZED COLORS (CLICK SWATCH)");
+                ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x - 110.0f);
+                ImGui::ColorEdit3("Lip Color",   &params.customLipColor.x,     ImGuiColorEditFlags_NoInputs);
+                ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.52f);
+                ImGui::ColorEdit3("Eyeshadow",   &params.customShadowColor.x,  ImGuiColorEditFlags_NoInputs);
+                ImGui::ColorEdit3("Aegyo-Sal",   &params.customAegyoColor.x,   ImGuiColorEditFlags_NoInputs);
+                ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.52f);
+                ImGui::ColorEdit3("Blush Color", &params.customBlushColor.x,   ImGuiColorEditFlags_NoInputs);
+                ImGui::ColorEdit3("Eyeliner",    &params.customLinerColor.x,   ImGuiColorEditFlags_NoInputs);
+                ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.52f);
+                ImGui::ColorEdit3("Freckles",    &params.customFreckleColor.x, ImGuiColorEditFlags_NoInputs);
+                ImGui::PopItemWidth();
+                ImGui::Spacing();
+                ImGui::Separator();
+                ImGui::Spacing();
+            }
+
+            ImGui::PushItemWidth(slW);
             ImGui::TextColored(accentRose, "EYES (EACH PART SEPARATE)");
             ImGui::SliderFloat("Eyeliner",     &params.makeupLiner,           0.0f, 1.2f, "%.2f");
             ImGui::SliderFloat("Wing Size",    &params.makeupWing,            0.0f, 1.2f, "%.2f");
@@ -880,7 +975,7 @@ int main(int argc, char** argv) {
             ImGui::SliderFloat("Nose Blush",  &params.makeupNoseBlush,       0.0f, 1.2f, "%.2f");
             ImGui::SliderFloat("Freckles",     &params.makeupFreckles,        0.0f, 1.2f, "%.2f");
             ImGui::SliderFloat("Lip Tint",     &params.makeupLip,             0.0f, 1.2f, "%.2f");
-            ImGui::SliderFloat("Lip Gloss",    &params.makeupLipGloss,        0.0f, 1.2f, "%.2f");
+            ImGui::SliderFloat("Lip Satin",    &params.makeupLipGloss,        0.0f, 1.2f, "%.2f");
 
             ImGui::PopItemWidth();
             ImGui::Spacing();

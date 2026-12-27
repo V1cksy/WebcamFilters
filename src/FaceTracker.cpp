@@ -647,7 +647,227 @@ FaceTracker::Roi FaceTracker::RoiFromLandmarks(
     return roi;
 }
 
-void FaceTracker::ComputeAnchorsAndExpressions(FaceTrackingResult& res, float aspectRatio, float dtSeconds) {
+void FaceTracker::RefineEyeContoursPhotometric(const FrameRGB& frame,
+                                               std::array<glm::vec3, kFaceMeshLandmarkCount>& lms,
+                                               float& outPhotoLeftClosed,
+                                               float& outPhotoRightClosed) const {
+    outPhotoLeftClosed = 0.0f;
+    outPhotoRightClosed = 0.0f;
+    if (frame.empty() || frame.width < 64 || frame.height < 64) return;
+
+    const float fw = static_cast<float>(frame.width);
+    const float fh = static_cast<float>(frame.height);
+    const float invW = 1.0f / fw;
+    const float invH = 1.0f / fh;
+
+    auto sampleRGB01 = [&](float px, float py, float& r, float& g, float& b) {
+        SampleBilinearRGB(frame, px, py, r, g, b);
+        r *= (1.0f / 255.0f);
+        g *= (1.0f / 255.0f);
+        b *= (1.0f / 255.0f);
+    };
+
+    auto refineSingleEye = [&](const int upIdx[9], const int loIdx[9], int outerCanthusIdx, int browApexIdx,
+                               float& outClosed) {
+        glm::vec2 up[9], lo[9];
+        for (int i = 0; i < 9; ++i) {
+            up[i] = glm::vec2(lms[upIdx[i]].x * fw, lms[upIdx[i]].y * fh);
+            lo[i] = glm::vec2(lms[loIdx[i]].x * fw, lms[loIdx[i]].y * fh);
+        }
+        glm::vec2 browApex(lms[browApexIdx].x * fw, lms[browApexIdx].y * fh);
+
+        glm::vec2 eyeAxis = up[8] - up[0];
+        float eyeW = glm::length(eyeAxis);
+        if (eyeW < 12.0f) return; // Skip tiny/heavily-foreshortened far eye!
+
+        glm::vec2 eyeOut = eyeAxis / eyeW;
+        glm::vec2 rawUp = browApex - up[4];
+        rawUp -= eyeOut * glm::dot(rawUp, eyeOut);
+        float upLen = glm::length(rawUp);
+        if (upLen < 1.0f) return;
+        glm::vec2 eyeUp = rawUp / upLen;
+        float browDist = std::max(eyeW * 0.30f, glm::dot(browApex - up[4], eyeUp));
+
+        // 1. Self-calibrate against this user's OWN live upper-lid & under-eye skin tone (works on all skin tones!)
+        auto avgSkin = [&](const glm::vec2& c, float radPx) -> glm::vec3 {
+            glm::vec3 sum(0.0f);
+            for (int dy = -1; dy <= 1; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    float r, g, b;
+                    sampleRGB01(c.x + dx * radPx, c.y + dy * radPx, r, g, b);
+                    sum += glm::vec3(r, g, b);
+                }
+            }
+            return sum * (1.0f / 9.0f);
+        };
+        glm::vec3 lidSkin = avgSkin(up[4] + eyeUp * std::min(eyeW * 0.22f, browDist * 0.45f), eyeW * 0.04f);
+        glm::vec3 lowSkin = avgSkin(lo[4] - eyeUp * (eyeW * 0.36f), eyeW * 0.05f);
+
+        float lidY  = 0.299f * lidSkin.r + 0.587f * lidSkin.g + 0.114f * lidSkin.b;
+        float lowY  = 0.299f * lowSkin.r + 0.587f * lowSkin.g + 0.114f * lowSkin.b;
+        float lowRB = lowSkin.r - lowSkin.b;
+        float lowRG = lowSkin.r - lowSkin.g;
+
+        // Eyeball vs Skin discriminator: detects BOTH cool-white sclera AND dark iris/pupil!
+        auto eyeballScore = [&](float r, float g, float b) -> float {
+            float y  = 0.299f * r + 0.587f * g + 0.114f * b;
+            float rb = r - b;
+            float rg = r - g;
+            float coolDelta = std::max(0.0f, (lowRB - rb) * 0.72f + (lowRG - rg) * 0.28f);
+            float sclera = Clamp01((coolDelta - 0.045f) / 0.11f) * Clamp01((y - lowY * 0.55f) / 0.25f);
+            float darkDelta = std::max(0.0f, std::min(lidY, lowY) - y);
+            float iris = Clamp01((darkDelta - 0.12f) / 0.18f);
+            return std::max(sclera, iris);
+        };
+
+        constexpr int kSteps = 44;
+        const float sMin = -eyeW * 0.38f; // Generous downward reach for wide-open large eyes!
+        const float sMax = std::min(eyeW * 0.32f, browDist * 0.62f);
+
+        float origUpS[9]{}, origLoS[9]{};
+        float newUpS[9]{},  newLoS[9]{};
+        float darkValleyS[9]{};
+        float eyeballSpanSum = 0.0f;
+
+        for (int k = 1; k <= 7; ++k) {
+            glm::vec2 colBase = 0.5f * (up[k] + lo[k]);
+            origUpS[k] = glm::dot(up[k] - colBase, eyeUp);
+            origLoS[k] = glm::dot(lo[k] - colBase, eyeUp);
+
+            float ys[kSteps + 1];
+            float eb[kSteps + 1];
+            for (int i = 0; i <= kSteps; ++i) {
+                float s = sMin + (sMax - sMin) * (static_cast<float>(i) / static_cast<float>(kSteps));
+                glm::vec2 p = colBase + eyeUp * s;
+                float r0, g0, b0, rL, gL, bL, rR, gR, bR;
+                sampleRGB01(p.x, p.y, r0, g0, b0);
+                sampleRGB01(p.x - eyeOut.x * 1.2f, p.y - eyeOut.y * 1.2f, rL, gL, bL);
+                sampleRGB01(p.x + eyeOut.x * 1.2f, p.y + eyeOut.y * 1.2f, rR, gR, bR);
+                float r = r0 * 0.5f + (rL + rR) * 0.25f;
+                float g = g0 * 0.5f + (gL + gR) * 0.25f;
+                float b = b0 * 0.5f + (bL + bR) * 0.25f;
+                ys[i] = 0.299f * r + 0.587f * g + 0.114f * b;
+                eb[i] = eyeballScore(r, g, b);
+            }
+
+            // Locate sharpest real dark lashline valley (bright lid skin directly above -> dark real lashes!)
+            int bestDarkI = kSteps / 2;
+            float bestDarkScore = -1e9f;
+            float seamPriorS = 0.5f * (origUpS[k] + origLoS[k]) - eyeW * 0.03f;
+            for (int i = 4; i <= kSteps - 4; ++i) {
+                float s = sMin + (sMax - sMin) * (static_cast<float>(i) / static_cast<float>(kSteps));
+                float distPrior = std::exp(-std::pow((s - seamPriorS) / (eyeW * 0.24f), 2.0f));
+                float aboveBright = std::max(ys[std::min(kSteps, i + 4)], ys[std::min(kSteps, i + 7)]);
+                float belowBright = std::max(ys[std::max(0, i - 4)],      ys[std::max(0, i - 6)]);
+                // True closed lash crease has bright skin BOTH above & below it!
+                float drop = (aboveBright - ys[i]) + (lidY - ys[i]) * 0.45f + (belowBright - ys[i]) * 0.25f;
+                float score = drop * (0.60f + 0.40f * distPrior);
+                if (score > bestDarkScore) {
+                    bestDarkScore = score;
+                    bestDarkI = i;
+                }
+            }
+            darkValleyS[k] = sMin + (sMax - sMin) * (static_cast<float>(bestDarkI) / static_cast<float>(kSteps));
+
+            // Walk outward from eye interior to find real sclera/iris boundaries
+            int centerI = std::clamp(static_cast<int>(std::lround((0.0f - sMin) / (sMax - sMin) * kSteps)), 2, kSteps - 2);
+            int seedI = centerI;
+            float bestEb = eb[centerI];
+            for (int i = std::max(2, centerI - 10); i <= std::min(kSteps - 2, centerI + 10); ++i) {
+                if (eb[i] > bestEb) { bestEb = eb[i]; seedI = i; }
+            }
+
+            float foundUp = origUpS[k];
+            float foundLo = origLoS[k];
+            float span = 0.0f;
+            if (bestEb > 0.36f) {
+                int topI = seedI;
+                while (topI < kSteps - 2 && eb[topI] > 0.28f) ++topI;
+                int botI = seedI;
+                while (botI > 2 && eb[botI] > 0.26f) --botI;
+
+                float sTop = sMin + (sMax - sMin) * (static_cast<float>(topI) / static_cast<float>(kSteps));
+                float sBot = sMin + (sMax - sMin) * (static_cast<float>(botI) / static_cast<float>(kSteps));
+                span = std::max(0.0f, sTop - sBot);
+
+                // Snap upper boundary onto exact local dark upper lashline gradient right around sTop
+                int sLo = std::max(2, topI - 4);
+                int sHi = std::min(kSteps - 2, topI + 5);
+                int lashI = topI;
+                float bestGrad = -1e9f;
+                for (int i = sLo; i <= sHi; ++i) {
+                    float grad = ys[std::min(kSteps, i + 3)] - ys[std::max(0, i - 1)];
+                    if (grad > bestGrad) { bestGrad = grad; lashI = i; }
+                }
+                sTop = sMin + (sMax - sMin) * (static_cast<float>(lashI) / static_cast<float>(kSteps));
+
+                // Allow wide-open eyes to expand cleanly downward (up to 0.22*eyeW) & upward (up to 0.12*eyeW)!
+                foundUp = std::clamp(sTop, origUpS[k] - eyeW * 0.14f, origUpS[k] + eyeW * 0.12f);
+                foundLo = std::clamp(sBot, origLoS[k] - eyeW * 0.22f, origLoS[k] + eyeW * 0.08f);
+            }
+            newUpS[k] = foundUp;
+            newLoS[k] = foundLo;
+            if (k >= 2 && k <= 6) eyeballSpanSum += span / eyeW;
+        }
+
+        // True photometric eye closure: absence of sclera/iris band between eyelids!
+        float meanEyeballSpan = eyeballSpanSum * 0.20f;
+        float closedPhoto = Clamp01((0.125f - meanEyeballSpan) / 0.060f);
+        outClosed = closedPhoto;
+
+        float finalUpS[9]{}, finalLoS[9]{};
+        for (int k = 1; k <= 7; ++k) {
+            float valleyClamped = std::clamp(darkValleyS[k], origLoS[k] - eyeW * 0.14f, origUpS[k] + eyeW * 0.06f);
+            float uOpen = origUpS[k] * 0.22f + newUpS[k] * 0.78f;
+            float lOpen = origLoS[k] * 0.12f + newLoS[k] * 0.88f;
+            finalUpS[k] = uOpen * (1.0f - closedPhoto) + valleyClamped * closedPhoto;
+            finalLoS[k] = lOpen * (1.0f - closedPhoto) + (valleyClamped - eyeW * 0.010f) * closedPhoto;
+        }
+
+        // Smooth 3-tap horizontal contour continuity & write back into normalized landmarks!
+        float outerShiftSum = 0.0f;
+        for (int k = 1; k <= 7; ++k) {
+            float uL = (k == 1) ? 0.0f : finalUpS[k - 1];
+            float uR = (k == 7) ? 0.0f : finalUpS[k + 1];
+            float lL = (k == 1) ? 0.0f : finalLoS[k - 1];
+            float lR = (k == 7) ? 0.0f : finalLoS[k + 1];
+            float su = uL * 0.25f + finalUpS[k] * 0.50f + uR * 0.25f;
+            float sl = lL * 0.25f + finalLoS[k] * 0.50f + lR * 0.25f;
+            if (sl > su) { float m = 0.5f * (su + sl); su = m; sl = m; }
+
+            glm::vec2 colBase = 0.5f * (up[k] + lo[k]);
+            glm::vec2 newU = colBase + eyeUp * su;
+            glm::vec2 newL = colBase + eyeUp * sl;
+            lms[upIdx[k]].x = newU.x * invW;
+            lms[upIdx[k]].y = newU.y * invH;
+            lms[loIdx[k]].x = newL.x * invW;
+            lms[loIdx[k]].y = newL.y * invH;
+
+            if (k >= 6) outerShiftSum += (su - origUpS[k]);
+        }
+
+        // When eye closes, gently carry the outer corner (33/263 & 130/359) down with the closed lashline!
+        if (closedPhoto > 0.20f) {
+            float cornerShift = std::clamp(outerShiftSum * 0.30f * closedPhoto, -eyeW * 0.10f, eyeW * 0.04f);
+            glm::vec2 dPx = eyeUp * cornerShift;
+            lms[upIdx[8]].x += dPx.x * invW;
+            lms[upIdx[8]].y += dPx.y * invH;
+            lms[outerCanthusIdx].x += dPx.x * invW;
+            lms[outerCanthusIdx].y += dPx.y * invH;
+        }
+    };
+
+    static const int kUpA[9] = {133, 173, 157, 158, 159, 160, 161, 246, 33};
+    static const int kLoA[9] = {133, 155, 154, 153, 145, 144, 163, 7, 33};
+    static const int kUpB[9] = {362, 398, 384, 385, 386, 387, 388, 466, 263};
+    static const int kLoB[9] = {362, 382, 381, 380, 374, 373, 390, 249, 263};
+
+    refineSingleEye(kUpA, kLoA, 130, 105, outPhotoLeftClosed);
+    refineSingleEye(kUpB, kLoB, 359, 334, outPhotoRightClosed);
+}
+
+void FaceTracker::ComputeAnchorsAndExpressions(FaceTrackingResult& res, float aspectRatio, float dtSeconds,
+                                               float photoLeftClosed, float photoRightClosed) {
     const auto& lm = res.landmarks;
     auto pt = [&](int idx) { return glm::vec2(lm[idx].x, lm[idx].y); };
     auto distAspect = [&](const glm::vec2& a, const glm::vec2& b) {
@@ -723,21 +943,23 @@ void FaceTracker::ComputeAnchorsAndExpressions(FaceTrackingResult& res, float as
     float rightEyeH = (distAspect(pt(386), pt(374)) + distAspect(pt(387), pt(373))) * 0.5f;
     float rightEAR = rightEyeH / res.rightEyeWidth;
 
-    // Universal Eye-Shape Auto-Calibration (works accurately across monolid, hooded, almond & round eyes!)
-    // Adapts smoothly to each user's natural open-eye aspect ratio whenever both eyes are open & symmetric.
-    if (std::fabs(leftEAR - rightEAR) < 0.075f) {
+    // Universal Eye-Shape Auto-Calibration (only learns open baseline when photometric check confirms eyes are open!)
+    if (std::fabs(leftEAR - rightEAR) < 0.08f && photoLeftClosed < 0.35f && photoRightClosed < 0.35f) {
         if (leftEAR > m_baselineLeftEAR * 0.68f) {
             float alpha = (leftEAR > m_baselineLeftEAR) ? 0.14f : 0.03f;
-            m_baselineLeftEAR = std::clamp(m_baselineLeftEAR * (1.0f - alpha) + leftEAR * alpha, 0.17f, 0.44f);
+            m_baselineLeftEAR = std::clamp(m_baselineLeftEAR * (1.0f - alpha) + leftEAR * alpha, 0.17f, 0.48f);
         }
         if (rightEAR > m_baselineRightEAR * 0.68f) {
             float alpha = (rightEAR > m_baselineRightEAR) ? 0.14f : 0.03f;
-            m_baselineRightEAR = std::clamp(m_baselineRightEAR * (1.0f - alpha) + rightEAR * alpha, 0.17f, 0.44f);
+            m_baselineRightEAR = std::clamp(m_baselineRightEAR * (1.0f - alpha) + rightEAR * alpha, 0.17f, 0.48f);
         }
     }
 
-    float rawLeftClosed  = 1.0f - SmoothMap(leftEAR,  m_baselineLeftEAR * 0.42f,  m_baselineLeftEAR * 0.78f);
-    float rawRightClosed = 1.0f - SmoothMap(rightEAR, m_baselineRightEAR * 0.42f, m_baselineRightEAR * 0.78f);
+    // Fuse geometric EAR with direct full-resolution photometric eye-closure detection (instant closed-eye lock!)
+    float earLeftClosed  = 1.0f - SmoothMap(leftEAR,  m_baselineLeftEAR * 0.40f,  m_baselineLeftEAR * 0.78f);
+    float earRightClosed = 1.0f - SmoothMap(rightEAR, m_baselineRightEAR * 0.40f, m_baselineRightEAR * 0.78f);
+    float rawLeftClosed  = std::max(earLeftClosed,  photoLeftClosed * 0.96f);
+    float rawRightClosed = std::max(earRightClosed, photoRightClosed * 0.96f);
 
     float widthRatio = mouthW / res.eyeDistance;
     float cornerY = (res.mouthLeft.y + res.mouthRight.y) * 0.5f;
@@ -841,6 +1063,11 @@ void FaceTracker::ProcessFrame(FrameRGB& frame, float dtSeconds) {
             return;
         }
 
+        // Full-resolution photometric eye-contour & real-lashline refinement (<0.15ms):
+        // Locks upper lid to real eyelashes (open or closed) and expands lower lid to true eye margin!
+        float photoLeftClosed = 0.0f, photoRightClosed = 0.0f;
+        RefineEyeContoursPhotometric(frame, rawLandmarks, photoLeftClosed, photoRightClosed);
+
         FaceTrackingResult res;
         res.detected = true;
         res.modelsLoaded = true;
@@ -852,7 +1079,7 @@ void FaceTracker::ProcessFrame(FrameRGB& frame, float dtSeconds) {
         }
 
         float aspect = static_cast<float>(frame.width) / std::max(1.0f, static_cast<float>(frame.height));
-        ComputeAnchorsAndExpressions(res, aspect, dtSeconds);
+        ComputeAnchorsAndExpressions(res, aspect, dtSeconds, photoLeftClosed, photoRightClosed);
 
         // Update next-frame ROI + smoothed pixel velocity for fast-motion prediction
         Roi nextRoi = RoiFromLandmarks(res.landmarks, frame.width, frame.height);

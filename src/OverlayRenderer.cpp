@@ -370,6 +370,11 @@ void OverlayRenderer::DrawCanonicalFaceUV(const FaceTrackingResult& face, const 
     m_faceUVShader.SetFloat("uMakeupLashes", params.makeupLashes);
     m_faceUVShader.SetFloat("uMakeupShimmer", params.makeupShimmer);
     m_faceUVShader.SetFloat("uMakeupFreckles", params.makeupFreckles);
+    m_faceUVShader.SetVec3("uCustomLipColor", params.customLipColor);
+    m_faceUVShader.SetVec3("uCustomShadowColor", params.customShadowColor);
+    m_faceUVShader.SetVec3("uCustomAegyoColor", params.customAegyoColor);
+    m_faceUVShader.SetVec3("uCustomBlushColor", params.customBlushColor);
+    m_faceUVShader.SetVec3("uCustomFreckleColor", params.customFreckleColor);
 
     gl::BindVertexArray(m_faceUVVao);
     gl::BindBuffer(GL_ARRAY_BUFFER, m_faceUVVbo);
@@ -417,7 +422,15 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
     glm::vec3 linerCol(0.06f, 0.045f, 0.055f);
     float smudge = 0.14f;
     float opacityScale = 0.90f;
-    if (style == EyelinerStyle::DouyinDelicate) {
+    if (params.makeupStyle == MakeupStyle::Custom) {
+        linerCol = params.customLinerColor;
+        smudge = 0.14f;
+        opacityScale = 0.92f;
+    } else if (params.makeupStyle == MakeupStyle::CoquettePink) {
+        linerCol = glm::vec3(0.18f, 0.10f, 0.12f); // Soft warm rose-espresso coquette liner
+        smudge = 0.18f;
+        opacityScale = 0.86f;
+    } else if (style == EyelinerStyle::DouyinDelicate) {
         linerCol = glm::vec3(0.09f, 0.06f, 0.075f);
         smudge = 0.18f;
         opacityScale = 0.86f;
@@ -2358,10 +2371,9 @@ void OverlayRenderer::Render(const FaceTrackingResult& displayFace,
     FlushTriangles();
     FlushLines();
 
-    // Subtle skin-integration grain when Makeup is active without a film color filter
-    // (Vintage 35mm, Soft Pro-Mist, Fuji Classic & Matcha Cream apply their own grain in post_filter.frag!)
-    if (params.colorFilter == ColorFilterType::None && params.makeupStyle != MakeupStyle::None) {
-        DrawFilmGrainPass(0.010f, width, height, timeSeconds);
+    // Subtle skin-integration grain only if no standalone grain & no filter is active
+    if (params.colorFilter == ColorFilterType::None && params.filmGrain <= 0.005f && params.makeupStyle != MakeupStyle::None) {
+        DrawFilmGrainPass(0.008f, width, height, timeSeconds);
     }
 
     glDisable(GL_BLEND);

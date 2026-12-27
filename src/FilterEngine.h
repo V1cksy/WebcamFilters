@@ -10,32 +10,36 @@
 #include <string>
 #include <vector>
 
-// Layer 1: Independent Color Grade & Atmosphere Filter (applied POST-COMPOSITE above Makeup & 3D Props!)
+// Layer 1: Independent Color Grade & Stylization Filter (applied POST-COMPOSITE above Makeup & 3D Props!)
 enum class ColorFilterType : int {
     None = 0,
     SnowMilky = 1,      // Airy creamy-porcelain SNOW clarity
-    VintageFilm = 2,    // Warm Kodak Gold 35mm film grade + organic grain
-    SoftProMist = 3,    // Dreamy Tiffen Pro-Mist pastel halation
-    StrawberryMilk = 4, // Viral K-beauty creamy pink-peach milk pastel
-    GoldenHour = 5,     // Warm honey sunset sunlight radiance
+    StrawberryMilk = 2, // Viral K-beauty creamy pink-peach milk pastel
+    VintageFilm = 3,    // Warm Kodak Gold 35mm film grade (grain is now independent!)
+    SoftProMist = 4,    // Dreamy Tiffen Pro-Mist pastel halation
+    SakuraDream = 5,    // Japanese cherry-blossom rose-lilac airy halo
     FujiClassic = 6,    // Fujifilm Classic Chrome (teal-emerald shadows + creamy skin)
-    SakuraDream = 7,    // Japanese cherry-blossom rose-lilac airy halo
-    MatchaCream = 8,    // Seoul cafe sage-cream velvety matte aesthetic
-    MidnightBlue = 9,   // Moody twilight sapphire-indigo shadows (night streaming)
-    CoolEditorial = 10, // Crisp cool desaturated editorial tone
-    CyberNeon = 11,     // Cyberpunk neon RGB split + wink glitch
-    ComicInk = 12       // Bold vibrant cel-shaded anime/comic ink
+    CoolEditorial = 7,  // Crisp cool desaturated editorial tone
+    CyberNeon = 8,      // Cyberpunk neon RGB split + wink glitch
+    ComicInk = 9,       // Bold vibrant cel-shaded comic ink
+    MangaTone = 10,     // Pastel shojo manga ink + Ben-Day halftone screentone shadows
+    PopArtComic = 11,   // Vibrant Spider-Verse / Pop Art color-pop comic with halftone dots
+    AnimePainterly = 12,// Soft Studio Ghibli / Shinkai pastel watercolor cel-shading & warm ink
+    NeonSketch = 13     // Glowing magenta/cyan electric sketch outlines on stylized dark velvet
 };
 
-// Layer 2: Independent 3D Face-Mesh Makeup Style (all features independently customizable!)
+// Layer 2: Independent 3D Face-Mesh Makeup Style (presets + fully personalized Custom color mode!)
 enum class MakeupStyle : int {
-    None = 0,             // Bare face (still lets you toggle any single makeup slider independently!)
-    SnowNatural = 1,      // SNOW rose-mauve airbrushed eyeshadow, cheek mist & MLBB lip
-    SnowIdol = 2,         // SNOW Ultra-Skin Clear + wet pearl lid shimmer & lashes
-    GothGlam = 3,         // Smoky plum eyes + dark wispy lashes + velvet wine ombré lips
-    VintageSunkissed = 4, // Warm terracotta cheek/nose blush + sun freckles + MLBB lip
-    PeachDaily = 5,       // Soft warm peach-coral everyday streaming look
-    AnimeDoll = 6         // Douyin/Anime Doll: joined wing, inner/lower liner, manga lashes, rosy blush, nose blush, cinnamon freckles & glossy berry lips
+    None = 0,             // Bare face (individual sliders still work standalone!)
+    AnimeDoll = 1,        // Douyin/Anime Doll: joined wing, inner/lower liner, manga lashes, rosy blush, nose blush, freckles & berry lips
+    SnowNatural = 2,      // SNOW rose-mauve airbrushed eyeshadow, cheek mist & MLBB lip
+    SnowIdol = 3,         // SNOW Ultra-Skin Clear + wet pearl lid shimmer & lashes
+    CoquettePink = 4,     // Balletcore baby-pink cheek flush, petal-rose lips & champagne aegyo-sal
+    Y2KFrost = 5,         // Icy lavender-pearl lid shimmer, cool mauve blush & frosted berry lips
+    GothGlam = 6,         // Smoky plum eyes + bold siren cat-eye + velvet wine ombré lips
+    VintageSunkissed = 7, // Warm terracotta cheek/nose blush + sun freckles + MLBB lip
+    PeachDaily = 8,       // Soft warm peach-coral everyday streaming look
+    Custom = 9            // Personalized mode: full custom RGB color pickers for every makeup zone!
 };
 
 // Layer 3: Independent 3D AR Accessories & Decals (ZERO forced makeup!)
@@ -71,13 +75,13 @@ struct FilterParams {
     // Modular 4-Layer Studio State (100% composable!)
     ColorFilterType colorFilter = ColorFilterType::SnowMilky;
     float filterStrength = 0.72f;
-    float filmGrain = 0.72f;
+    float filmGrain = 0.00f;             // Standalone Film Grain overlay (works with ANY filter, including None!)
 
     MakeupStyle makeupStyle = MakeupStyle::AnimeDoll;
     float makeupBlush = 0.62f;           // High Igari / rosy cheek blush
-    float makeupNoseBlush = 0.55f;       // Separate cute rosy nose-tip & bridge blush + satin tip glow
+    float makeupNoseBlush = 0.55f;       // Separate cute rosy nose-tip & bridge blush
     float makeupLip = 0.68f;             // Berry-rose gradient lip tint
-    float makeupLipGloss = 0.72f;        // Separate glassy wet-lip highlight sheen
+    float makeupLipGloss = 0.00f;        // OFF by default (subtle satin sheen only if manually raised!)
     float makeupEyeshadow = 0.44f;       // Soft upper & outer-corner eyeshadow wash
     float makeupShimmer = 0.46f;         // Under-eye aegyo-sal cushion + lid/inner-corner glow
     float makeupLiner = 0.88f;           // Complete joined winged eyeliner opacity
@@ -86,6 +90,14 @@ struct FilterParams {
     float makeupLashes = 0.82f;          // True 3D curled Manga upper cluster lashes
     float makeupLowerLashes = 0.56f;     // Separate 3D dainty anime lower lashes
     float makeupFreckles = 0.68f;        // Skin-adaptive warm cinnamon-brown freckles (never black!)
+
+    // Personalized Custom Makeup Colors (used when makeupStyle == MakeupStyle::Custom!)
+    glm::vec3 customLipColor{0.90f, 0.28f, 0.46f};
+    glm::vec3 customShadowColor{0.88f, 0.48f, 0.60f};
+    glm::vec3 customAegyoColor{1.00f, 0.93f, 0.90f};
+    glm::vec3 customBlushColor{0.96f, 0.46f, 0.56f};
+    glm::vec3 customLinerColor{0.06f, 0.045f, 0.055f};
+    glm::vec3 customFreckleColor{0.76f, 0.50f, 0.36f};
 
     AccessoryType accessory = AccessoryType::None;
     float accessoryScale = 0.90f;

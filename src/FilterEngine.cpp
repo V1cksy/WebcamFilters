@@ -314,9 +314,11 @@ void FilterEngine::RenderToFBO(const FilterParams& params,
     // Pass 2: High-res RGBA AR stickers, 3D Soft-Light UV makeup, joined eyeliner, 3D lashes & interactive particles
     m_overlay.Render(face, params, m_texWidth, m_texHeight, timeSeconds, dtSeconds, activeMaskTex, m_sceneCopyTex);
 
-    // Pass 3: POST-COMPOSITE COLOR GRADE & ATMOSPHERE FILTER (ABOVE Makeup, Eyeliner, Lashes & 3D Props!)
-    // Grades skin + makeup + lashes + 3D props cohesively as one seamless photographic frame!
-    if (params.colorFilter != ColorFilterType::None && params.filterStrength > 0.005f && m_postShader.IsValid()) {
+    // Pass 3: POST-COMPOSITE COLOR FILTER & STANDALONE FILM GRAIN (ABOVE Makeup, Eyeliner, Lashes & 3D Props!)
+    // Runs whenever ANY color filter OR standalone Film Grain is active!
+    bool needPostPass = ((params.colorFilter != ColorFilterType::None && params.filterStrength > 0.005f)
+                         || params.filmGrain > 0.005f);
+    if (needPostPass && m_postShader.IsValid()) {
         glBindTexture(GL_TEXTURE_2D, m_sceneCopyTex);
         glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, m_texWidth, m_texHeight);
         glBindTexture(GL_TEXTURE_2D, 0);
