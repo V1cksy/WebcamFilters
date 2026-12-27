@@ -156,6 +156,7 @@ private:
     int m_lostFrames = 0;
     float m_baselineLeftEAR = 0.27f;
     float m_baselineRightEAR = 0.27f;
+    float m_smoothInnerGap = 0.0f;
 
     // Threading (Face Landmarker + parallel Hand/Object Occlusion Segmenter)
     std::thread m_worker;

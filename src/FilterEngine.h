@@ -10,15 +10,21 @@
 #include <string>
 #include <vector>
 
-// Layer 1: Independent Color Grade & Atmosphere Filter
+// Layer 1: Independent Color Grade & Atmosphere Filter (applied POST-COMPOSITE above Makeup & 3D Props!)
 enum class ColorFilterType : int {
     None = 0,
-    SnowMilky = 1,     // Airy creamy-porcelain SNOW clarity
-    VintageFilm = 2,   // Warm 35mm film color grade + organic grain
-    SoftProMist = 3,   // Dreamy romantic soft-focus pastel halation
-    CoolEditorial = 4, // Crisp cool desaturated editorial tone
-    CyberNeon = 5,     // Cyberpunk neon RGB split + wink glitch
-    ComicInk = 6       // Bold cel-shaded comic ink
+    SnowMilky = 1,      // Airy creamy-porcelain SNOW clarity
+    VintageFilm = 2,    // Warm Kodak Gold 35mm film grade + organic grain
+    SoftProMist = 3,    // Dreamy Tiffen Pro-Mist pastel halation
+    StrawberryMilk = 4, // Viral K-beauty creamy pink-peach milk pastel
+    GoldenHour = 5,     // Warm honey sunset sunlight radiance
+    FujiClassic = 6,    // Fujifilm Classic Chrome (teal-emerald shadows + creamy skin)
+    SakuraDream = 7,    // Japanese cherry-blossom rose-lilac airy halo
+    MatchaCream = 8,    // Seoul cafe sage-cream velvety matte aesthetic
+    MidnightBlue = 9,   // Moody twilight sapphire-indigo shadows (night streaming)
+    CoolEditorial = 10, // Crisp cool desaturated editorial tone
+    CyberNeon = 11,     // Cyberpunk neon RGB split + wink glitch
+    ComicInk = 12       // Bold vibrant cel-shaded anime/comic ink
 };
 
 // Layer 2: Independent 3D Face-Mesh Makeup Style (all features independently customizable!)
@@ -129,6 +135,7 @@ private:
     static FaceTrackingResult ToDisplaySpace(const FaceTrackingResult& raw, bool mirrorX);
 
     Shader m_shader;
+    Shader m_postShader;
     OverlayRenderer m_overlay;
 
     GLuint m_vao = 0;

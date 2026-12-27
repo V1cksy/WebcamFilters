@@ -243,80 +243,13 @@ void main() {
 
     // =========================================================================
     // LAYER B: PORE-PRESERVING SKIN SMOOTHING (strictly on visible face skin!)
+    // Note: Color Grade & Atmosphere Filters now run in Pass 3 (post_filter.frag)
+    // ABOVE Makeup & 3D Props so makeup integrates seamlessly with every filter!
     // =========================================================================
     float faceMask = computeFaceSkinMask(uv, aspect);
     vec3 col = (uBeautySmooth > 0.01)
                    ? naturalSkinEven(workUV, texel, uBeautySmooth * faceMask)
                    : sampleSafe(workUV);
-
-    // =========================================================================
-    // LAYER C: INDEPENDENT COLOR GRADE & ATMOSPHERE FILTER
-    // =========================================================================
-    float fStr = clamp(uFilterStrength, 0.0, 1.2);
-    if (uColorFilter == 1 && fStr > 0.01) {
-        // SNOW Milky Glow (Images 1, 2, 4, 6, 7!)
-        col = applySnowMilkyGrade(col, workUV, texel, faceMask, 0.68 * min(fStr, 1.0), 0.70);
-    }
-    else if (uColorFilter == 2 && fStr > 0.01) {
-        // Vintage 35mm Warm Film Grade (pixel-matched golden-warm curve!)
-        vec3 safeRaw = max(col, vec3(0.001));
-        vec3 film = pow(safeRaw, vec3(1.24, 1.34, 1.38)) * vec3(1.015, 0.995, 0.975);
-        float luma = dot(col, vec3(0.299, 0.587, 0.114));
-        float hiWeight = smoothstep(0.58, 0.94, luma);
-        film = mix(film, col * vec3(0.92, 0.93, 0.92), hiWeight * 0.46);
-        float filmLuma = dot(film, vec3(0.299, 0.587, 0.114));
-        film = mix(vec3(filmLuma), film, 1.20);
-        col = mix(col, clamp(film, 0.0, 1.0), clamp(fStr, 0.0, 1.0));
-    }
-    else if (uColorFilter == 3 && fStr > 0.01) {
-        // Soft Pro-Mist Dreamy Romantic Glow
-        vec3 bloom = col;
-        float r1 = 3.0, r2 = 6.0;
-        bloom += sampleSafe(workUV + vec2( r1,  0.0) * texel) * 0.7;
-        bloom += sampleSafe(workUV + vec2(-r1,  0.0) * texel) * 0.7;
-        bloom += sampleSafe(workUV + vec2( 0.0,  r1) * texel) * 0.7;
-        bloom += sampleSafe(workUV + vec2( 0.0, -r1) * texel) * 0.7;
-        bloom += sampleSafe(workUV + vec2( r2,  r2) * texel) * 0.45;
-        bloom += sampleSafe(workUV + vec2(-r2,  r2) * texel) * 0.45;
-        bloom += sampleSafe(workUV + vec2( r2, -r2) * texel) * 0.45;
-        bloom += sampleSafe(workUV + vec2(-r2, -r2) * texel) * 0.45;
-        bloom /= 5.6;
-        vec3 dreamy = mix(col, bloom, 0.34 * min(fStr, 1.1));
-        dreamy = pow(max(dreamy, vec3(0.001)), vec3(1.04, 1.06, 1.10)) * vec3(1.025, 0.995, 0.965);
-        dreamy = dreamy * 0.95 + vec3(0.032, 0.026, 0.024);
-        col = mix(col, clamp(dreamy, 0.0, 1.0), clamp(fStr, 0.0, 1.0));
-    }
-    else if (uColorFilter == 4 && fStr > 0.01) {
-        // Cool Editorial (crisp cool desaturated film tone — pairs great with Goth!)
-        float luma = dot(col, vec3(0.299, 0.587, 0.114));
-        vec3 cool = mix(vec3(luma), col, 0.76) * vec3(0.97, 0.98, 1.04);
-        col = mix(col, clamp(cool, 0.0, 1.0), 0.55 * min(fStr, 1.0));
-    }
-    else if (uColorFilter == 5 && fStr > 0.01) {
-        // Cyber Neon + Wink Glitch
-        float glitchAmt = 0.16 * fStr + 0.95 * uWinkActive;
-        float jitter = sin(uTime * 22.0 + floor(uv.y * 30.0)) * 0.5 + 0.5;
-        float band = step(0.86 - 0.20 * uWinkActive, jitter) * (0.020 * glitchAmt);
-        vec2 uvG = vec2(workUV.x + band * sin(uTime * 45.0), workUV.y);
-        float shift = (0.0022 + 0.011 * uWinkActive) * (0.7 + 0.3 * sin(uTime * 11.0));
-        vec3 neon = vec3(sampleSafe(uvG + vec2(shift, 0.0)).r * 0.96,
-                         sampleSafe(uvG).g * 1.02,
-                         sampleSafe(uvG - vec2(shift, 0.0)).b * 1.12);
-        float scan = 0.95 + 0.05 * sin(uv.y * uResolution.y * 1.2);
-        col = mix(col, neon * scan, clamp(fStr, 0.0, 1.0));
-    }
-    else if (uColorFilter == 6 && fStr > 0.01) {
-        // Comic Ink Cel-Shading
-        vec3 tl = sampleSafe(workUV + vec2(-texel.x,  texel.y));
-        vec3 tr = sampleSafe(workUV + vec2( texel.x,  texel.y));
-        vec3 bl = sampleSafe(workUV + vec2(-texel.x, -texel.y));
-        vec3 br = sampleSafe(workUV + vec2( texel.x, -texel.y));
-        float edge = length(-tl - bl + tr + br) + length(-tl - tr + bl + br);
-        float levels = mix(10.0, 4.0, clamp(fStr, 0.0, 1.0));
-        vec3 quant = floor(col * levels + 0.5) / levels;
-        float ink = smoothstep(0.32, 0.55, edge * (0.7 + fStr));
-        col = mix(quant, vec3(0.06, 0.05, 0.09), ink);
-    }
 
     FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }

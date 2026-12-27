@@ -126,8 +126,8 @@ float computeExactLipMask(vec2 sym, out float innerWeight) {
     float belowUpper = 1.0 - smoothstep(upY - 0.013, upY + 0.001, sym.y);
     float aboveLower = smoothstep(loY - 0.001, loY + 0.013, sym.y);
 
-    // Trigger inner-lip anti-aliasing immediately on raw innerMouthGap (> 0.014 -> ~2-3% parted lips!)
-    float openW = smoothstep(0.014, 0.055, uInnerMouthGap);
+    // Trigger inner-lip anti-aliasing strictly above resting closed-lip noise (> 0.032 -> genuinely parted lips!)
+    float openW = smoothstep(0.032, 0.072, uInnerMouthGap);
     float dInner = (sym.y >= 0.3061) ? max(0.0, sym.y - 0.3076) : max(0.0, 0.3047 - sym.y);
     float innerAA = mix(1.0, smoothstep(0.0012, 0.0128, dInner), openW);
 

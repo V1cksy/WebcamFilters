@@ -290,9 +290,9 @@ void OverlayRenderer::DrawCanonicalFaceUV(const FaceTrackingResult& face, const 
         }
     }
 
-    // Seal the tiny closed-mouth lip slit ONLY when lips are physically touching shut (innerMouthGap < 0.028)!
-    // The instant lips part by even 2-3% showing teeth, closedLipSeal drops to 0.0 -> ZERO lipstick on teeth!
-    float closedLipSeal = (pass == 0) ? std::clamp((0.028f - face.innerMouthGap) / 0.016f, 0.0f, 1.0f) : 0.0f;
+    // Seal the closed-mouth lip slit rock-steadily while lips rest shut (innerMouthGap < 0.036);
+    // smoothly drops to 0.0 over [0.036..0.054] the instant lips part to show teeth -> ZERO idle flicker & ZERO lipstick on teeth!
+    float closedLipSeal = (pass == 0) ? std::clamp((0.052f - face.innerMouthGap) / 0.018f, 0.0f, 1.0f) : 0.0f;
     if (closedLipSeal > 0.01f && !m_mouthCavityTris.empty()) {
         float sealFacing = 0.90f * mouthYawVis * closedLipSeal;
         for (const auto& tri : m_mouthCavityTris) {
@@ -506,12 +506,12 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
         if (eyeW < 0.008f) return;
 
         float eyeRatio = eyeW / maxEyeW;
+        // Fade ONLY on steep side-profile turns — NEVER erase eyeliner when you blink or close your eyes!
         float eyeVis = std::clamp((eyeRatio - 0.30f) / 0.36f, 0.0f, 1.0f);
-        bool isDisplayLeft = (face.landmarks[upIdx[4]].x < face.noseTip.x);
-        float closedAmt = isDisplayLeft ? face.leftEyeClosed : face.rightEyeClosed;
-        float blinkGuard = 1.0f - std::clamp((closedAmt - 0.42f) / 0.38f, 0.0f, 1.0f);
-        eyeVis *= blinkGuard;
         if (eyeVis <= 0.02f) return;
+
+        bool isDisplayLeft = (face.landmarks[upIdx[4]].x < face.noseTip.x);
+        float closedAmt = std::clamp(isDisplayLeft ? face.leftEyeClosed : face.rightEyeClosed, 0.0f, 1.0f);
 
         glm::vec2 eyeOut = eyeAxis / eyeW;
         glm::vec2 rawUp = pBrowApex - pApex;
@@ -525,7 +525,10 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
             float lt = f - static_cast<float>(s);
             int i0 = std::max(0, s - 1), i1 = s, i2 = s + 1, i3 = std::min(9, s + 2);
             outZ = evalCR1(upZ[i0], upZ[i1], upZ[i2], upZ[i3], lt);
-            return evalCR2(upPts[i0], upPts[i1], upPts[i2], upPts[i3], lt);
+            glm::vec2 pt = evalCR2(upPts[i0], upPts[i1], upPts[i2], upPts[i3], lt);
+            // Tiny downward kiss when eye closes so closed eyeliner fuses seamlessly into downward-pitched lash root!
+            float midEnv = std::sin(std::clamp(t, 0.0f, 1.0f) * kPi);
+            return pt - eyeUp * (eyeW * 0.014f * closedAmt * midEnv);
         };
         auto sampleLower = [&](float t, float& outZ) -> glm::vec2 {
             float f = std::clamp(t, 0.0f, 1.0f) * 9.0f;
@@ -537,7 +540,7 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
         };
 
         // -----------------------------------------------------------------
-        // PART 1: COMPLETE JOINED CONCAVE WINGED EYELINER (Eyeliner + Wing Size)
+        // PART 1: COMPLETE JOINED CONCAVE WINGED EYELINER (stays 100% visible when eyes close!)
         // -----------------------------------------------------------------
         if (params.makeupLiner > 0.01f) {
             float dummyZ = 0.0f;
@@ -546,8 +549,10 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
             glm::vec2 tailDir = toTail / toTailLen;
             glm::vec2 loSlope = glm::normalize(pOuter - sampleLower(0.55f, dummyZ));
             glm::vec2 rawDir = glm::normalize(tailDir * 0.55f + loSlope * 0.25f + eyeOut * 0.20f);
-            // Clamp elevation to a flattering, chic 15-27 degree cat-eye/anime flick across ALL eye shapes!
-            float upComp = std::clamp(glm::dot(rawDir, eyeUp), 0.26f, 0.46f);
+            // When eyes close, the outer lid flattens slightly so the wing gently relaxes toward a sleek 14-24 deg flick!
+            float maxUp = glm::mix(0.46f, 0.36f, closedAmt);
+            float minUp = glm::mix(0.26f, 0.20f, closedAmt);
+            float upComp = std::clamp(glm::dot(rawDir, eyeUp), minUp, maxUp);
             float outComp = std::sqrt(std::max(0.01f, 1.0f - upComp * upComp));
             glm::vec2 wingDir = eyeOut * outComp + eyeUp * upComp;
 
@@ -557,10 +562,11 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
             float zBrowTail = face.landmarks[browTailIdx].z;
             float wingTipZ = glm::mix(zOuter, zBrowTail, std::clamp(wingLen / toTailLen, 0.0f, 0.85f));
 
-            // Connect-back join point right at the UPPER EYELID ARCH (~54-62% across the eye)
-            // so the top wing line bridges STRAIGHT across to wingTip — 100% FILLED with ZERO dip or empty gap!
-            float tJoin = 0.62f - 0.10f * std::clamp(wingParam, 0.0f, 1.0f);
-            float lidThick = eyeW * (0.044f + 0.026f * wingParam);
+            // Connect-back join point right at the UPPER EYELID ARCH (~50-62% across the eye)
+            // When closed (lid flattens), smoothly widen the solid wing fill slightly earlier (~46%)
+            // so the full filled black cat-eye wedge sits seamlessly above the closed lashline (matches a73271f9.png)!
+            float tJoin = (0.62f - 0.10f * std::clamp(wingParam, 0.0f, 1.0f)) - 0.08f * closedAmt;
+            float lidThick = eyeW * (0.044f + 0.026f * wingParam) * (1.0f + 0.18f * closedAmt);
             auto lidHeightAt = [&](float t) -> float {
                 float ramp = std::clamp(t / 0.26f, 0.0f, 1.0f);
                 return eyeW * 0.016f + (lidThick - eyeW * 0.016f) * std::pow(ramp, 0.82f);
@@ -570,11 +576,9 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
             glm::vec2 pJoinBot = sampleUpper(tJoin, zJoin);
             glm::vec2 pJoinTop = pJoinBot + eyeUp * lidHeightAt(tJoin);
 
-            // COMPLETE FILLED TRIANGLE TOP SWEEP (matching user's fe353100.png paintover!):
-            // Connects pJoinTop directly to wingTip along the straight chord with only a whisper (1.8% eyeW)
-            // of sleek concavity — NEVER dipping down to pOuter and NEVER leaving an empty V-notch!
+            // COMPLETE FILLED TRIANGLE TOP SWEEP (works identically open AND closed!):
             glm::vec2 straightMid = glm::mix(pJoinTop, wingTip, 0.50f);
-            glm::vec2 topCtrl = straightMid - eyeUp * (eyeW * 0.018f * std::clamp(wingParam, 0.0f, 1.0f));
+            glm::vec2 topCtrl = straightMid - eyeUp * (eyeW * 0.016f * std::clamp(wingParam, 0.0f, 1.0f));
             auto evalTopWing = [&](float u) -> glm::vec2 {
                 float iu = 1.0f - u;
                 return pJoinTop * (iu * iu) + topCtrl * (2.0f * iu * u) + wingTip * (u * u);
@@ -660,7 +664,9 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
                     lb.push_back(base - eyeUp * wThick);
                     lz.push_back(pz);
                 }
-                drawRibbon(lb, lt, lz, lz, eyeVis, glm::vec3(0.18f, 0.11f, 0.13f), ilAmt * 0.46f, 0.84f);
+                // Softly fade under-eye shadow when upper lid closes over it
+                float lowerVis = eyeVis * (1.0f - 0.70f * closedAmt);
+                drawRibbon(lb, lt, lz, lz, lowerVis, glm::vec3(0.18f, 0.11f, 0.13f), ilAmt * 0.46f, 0.84f);
             }
 
             // 2b. Subtle dainty anime inner corner point ('<') hugging the tear duct!
@@ -2352,12 +2358,9 @@ void OverlayRenderer::Render(const FaceTrackingResult& displayFace,
     FlushTriangles();
     FlushLines();
 
-    // Post-composite 35mm organic film grain (driven independently by Color Filter layer!)
-    if (params.colorFilter == ColorFilterType::VintageFilm && params.filmGrain > 0.005f) {
-        DrawFilmGrainPass(0.066f * std::clamp(params.filmGrain, 0.0f, 1.3f), width, height, timeSeconds);
-    } else if (params.colorFilter == ColorFilterType::SoftProMist && params.filterStrength > 0.01f) {
-        DrawFilmGrainPass(0.020f * std::clamp(params.filterStrength, 0.0f, 1.2f), width, height, timeSeconds);
-    } else if (params.makeupStyle != MakeupStyle::None) {
+    // Subtle skin-integration grain when Makeup is active without a film color filter
+    // (Vintage 35mm, Soft Pro-Mist, Fuji Classic & Matcha Cream apply their own grain in post_filter.frag!)
+    if (params.colorFilter == ColorFilterType::None && params.makeupStyle != MakeupStyle::None) {
         DrawFilmGrainPass(0.010f, width, height, timeSeconds);
     }
 

@@ -54,15 +54,23 @@ FaceTracker::FaceTracker() {
     m_meshInputBuffer.resize(static_cast<size_t>(3 * m_meshInputSize * m_meshInputSize), 0.0f);
     GenerateBlazeFaceAnchors(m_anchors);
 
-    // Extra-responsive high-cutoff filters for rapidly articulating eyelids, outer canthus, brow tails & lips
-    static const int kFastEyeLipIdx[] = {
+    // Extra-responsive high-cutoff filters for rapidly articulating eyelids, outer canthus & brow tails (0-lag blinks!)
+    static const int kFastEyeIdx[] = {
         33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246, 130, 243, 70, 105,
-        362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398, 359, 463, 300, 334,
+        362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398, 359, 463, 300, 334
+    };
+    for (int idx : kFastEyeIdx) {
+        m_landmarkFilters[idx].Configure(12.0f, 105.0f, 14.0f);
+    }
+
+    // Rock-solid studio lip filters: silky smooth at rest (3.2 Hz eliminates idle shimmer/glitching!),
+    // high beta (65.0) snaps instantly the moment you speak or open your mouth!
+    static const int kStableLipIdx[] = {
         61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146,
         78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95
     };
-    for (int idx : kFastEyeLipIdx) {
-        m_landmarkFilters[idx].Configure(16.0f, 125.0f, 16.0f);
+    for (int idx : kStableLipIdx) {
+        m_landmarkFilters[idx].Configure(3.2f, 65.0f, 10.0f);
     }
 }
 
@@ -694,13 +702,20 @@ void FaceTracker::ComputeAnchorsAndExpressions(FaceTrackingResult& res, float as
     float expectedNoseY = eyeMid.y + (res.chinTip.y - eyeMid.y) * 0.42f;
     res.pitch = std::clamp((res.noseTip.y - expectedNoseY) / (res.faceHeight * 0.25f), -1.0f, 1.0f);
 
-    float mouthH = distAspect(res.upperLip, res.lowerLip);
+    // Use 3 inner-lip vertical pairs (82-87, 13-14, 312-317) averaged for rock-solid noise rejection!
+    float mouthH = (distAspect(pt(82), pt(87)) + distAspect(res.upperLip, res.lowerLip) + distAspect(pt(312), pt(317))) / 3.0f;
     float mouthW = std::max(0.01f, distAspect(res.mouthLeft, res.mouthRight));
     res.mouthWidth = mouthW;
-    float mar = mouthH / mouthW;
-    // Direct un-lagged inner lip gap ratio so lipstick clears off teeth even at 3-5% parted lips!
-    res.innerMouthGap = mar;
-    float rawMouthOpen = SmoothMap(mar, 0.04f, 0.50f);
+    float rawMar = mouthH / mouthW;
+    // Asymmetric smooth tracker: snaps open fast (0.68) so teeth clear instantly, settles smoothly (0.24)
+    // with a resting closed-lip deadband so idle lip tint NEVER flickers or glitches!
+    if (rawMar > m_smoothInnerGap) {
+        m_smoothInnerGap = m_smoothInnerGap * 0.32f + rawMar * 0.68f;
+    } else {
+        m_smoothInnerGap = m_smoothInnerGap * 0.76f + rawMar * 0.24f;
+    }
+    res.innerMouthGap = (m_smoothInnerGap < 0.026f) ? 0.0f : m_smoothInnerGap;
+    float rawMouthOpen = SmoothMap(rawMar, 0.045f, 0.50f);
 
     float leftEyeH = (distAspect(pt(159), pt(145)) + distAspect(pt(160), pt(144))) * 0.5f;
     float leftEAR = leftEyeH / res.leftEyeWidth;

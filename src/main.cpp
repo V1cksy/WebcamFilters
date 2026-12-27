@@ -93,13 +93,19 @@ std::filesystem::path ResolveAssetDir(const char* argv0, const std::string& fold
 
 const char* ColorFilterName(ColorFilterType t) {
     switch (t) {
-        case ColorFilterType::SnowMilky:     return "SNOW Milky";
-        case ColorFilterType::VintageFilm:   return "Vintage 35mm";
-        case ColorFilterType::SoftProMist:   return "Soft Pro-Mist";
-        case ColorFilterType::CoolEditorial: return "Cool Editorial";
-        case ColorFilterType::CyberNeon:     return "Cyber Neon";
-        case ColorFilterType::ComicInk:      return "Comic Ink";
-        default:                             return "None";
+        case ColorFilterType::SnowMilky:      return "SNOW Milky";
+        case ColorFilterType::VintageFilm:    return "Vintage 35mm";
+        case ColorFilterType::SoftProMist:    return "Soft Pro-Mist";
+        case ColorFilterType::StrawberryMilk: return "Berry Milk";
+        case ColorFilterType::GoldenHour:     return "Golden Hour";
+        case ColorFilterType::FujiClassic:    return "Fuji Classic";
+        case ColorFilterType::SakuraDream:    return "Sakura Dream";
+        case ColorFilterType::MatchaCream:    return "Matcha Cream";
+        case ColorFilterType::MidnightBlue:   return "Midnight Blue";
+        case ColorFilterType::CoolEditorial:  return "Cool Editorial";
+        case ColorFilterType::CyberNeon:      return "Cyber Neon";
+        case ColorFilterType::ComicInk:       return "Comic Ink";
+        default:                              return "None";
     }
 }
 
@@ -720,31 +726,40 @@ int main(int argc, char** argv) {
         const float colCardW = (innerW - 8.0f) * 0.5f;
 
         // ---------------------------------------------------------------------
-        // TAB 1: COLOR FILTERS & ATMOSPHERE (100% separate from Makeup & Props!)
+        // TAB 1: COLOR FILTERS & ATMOSPHERE (Applied ABOVE Makeup & 3D Props!)
         // ---------------------------------------------------------------------
         if (activeTab == StudioTab::Filter) {
-            ImGui::TextDisabled("COLOR GRADE & ATMOSPHERE");
+            ImGui::TextDisabled("COLOR FILTERS (GRADED OVER MAKEUP & PROPS)");
             ImGui::Spacing();
 
+            ImGui::BeginChild("##FiltersScroll", ImVec2(0, std::max(220.0f, stageH - 196.0f)), false);
             struct FilterCard { ColorFilterType type; const char* title; const char* sub; ImU32 top; ImU32 bot; };
             const FilterCard cards[] = {
-                {ColorFilterType::None,          "None",           "Raw HD",       IM_COL32(72, 78, 96, 255),   IM_COL32(42, 46, 60, 255)},
-                {ColorFilterType::SnowMilky,     "SNOW Milky",     "Airy Glow",    IM_COL32(255, 228, 238, 255),IM_COL32(226, 178, 200, 255)},
-                {ColorFilterType::VintageFilm,   "Vintage 35mm",   "Warm Grain",   IM_COL32(238, 170, 126, 255),IM_COL32(166, 92, 72, 255)},
-                {ColorFilterType::SoftProMist,   "Soft Pro-Mist",  "Dreamy",       IM_COL32(252, 214, 218, 255),IM_COL32(214, 152, 168, 255)},
-                {ColorFilterType::CoolEditorial, "Cool Editorial", "Crisp Moody",  IM_COL32(148, 164, 208, 255),IM_COL32(74, 86, 122, 255)},
-                {ColorFilterType::CyberNeon,     "Cyber Neon",     "RGB Glitch",   IM_COL32(46, 214, 245, 255), IM_COL32(150, 38, 198, 255)},
-                {ColorFilterType::ComicInk,      "Comic Ink",      "Cel Shade",    IM_COL32(240, 118, 118, 255),IM_COL32(138, 48, 86, 255)},
+                {ColorFilterType::None,           "None",           "Raw HD",       IM_COL32(72, 78, 96, 255),   IM_COL32(42, 46, 60, 255)},
+                {ColorFilterType::SnowMilky,      "SNOW Milky",     "Airy Glow",    IM_COL32(255, 228, 238, 255),IM_COL32(226, 178, 200, 255)},
+                {ColorFilterType::StrawberryMilk, "Berry Milk",     "K-Pastel",     IM_COL32(255, 192, 214, 255),IM_COL32(236, 134, 172, 255)},
+                {ColorFilterType::VintageFilm,    "Vintage 35mm",   "Warm Grain",   IM_COL32(238, 170, 126, 255),IM_COL32(166, 92, 72, 255)},
+                {ColorFilterType::GoldenHour,     "Golden Hour",    "Sunset Glow",  IM_COL32(255, 204, 118, 255),IM_COL32(218, 128, 66, 255)},
+                {ColorFilterType::SoftProMist,    "Soft Pro-Mist",  "Dreamy Halo",  IM_COL32(252, 214, 218, 255),IM_COL32(214, 152, 168, 255)},
+                {ColorFilterType::SakuraDream,    "Sakura Dream",   "Rose Lilac",   IM_COL32(250, 196, 232, 255),IM_COL32(198, 138, 220, 255)},
+                {ColorFilterType::FujiClassic,    "Fuji Classic",   "Teal Chrome",  IM_COL32(142, 208, 196, 255),IM_COL32(66, 126, 124, 255)},
+                {ColorFilterType::MatchaCream,    "Matcha Cream",   "Seoul Matte",  IM_COL32(204, 224, 184, 255),IM_COL32(130, 154, 118, 255)},
+                {ColorFilterType::MidnightBlue,   "Midnight Blue",  "Twilight",     IM_COL32(98, 138, 228, 255), IM_COL32(34, 52, 118, 255)},
+                {ColorFilterType::CoolEditorial,  "Cool Editorial", "Crisp Moody",  IM_COL32(148, 164, 208, 255),IM_COL32(74, 86, 122, 255)},
+                {ColorFilterType::CyberNeon,      "Cyber Neon",     "RGB Glitch",   IM_COL32(46, 214, 245, 255), IM_COL32(150, 38, 198, 255)},
+                {ColorFilterType::ComicInk,       "Comic Ink",      "Cel Shade",    IM_COL32(240, 118, 118, 255),IM_COL32(138, 48, 86, 255)},
             };
 
+            const float fCardW = (ImGui::GetContentRegionAvail().x - 8.0f) * 0.5f;
             for (size_t i = 0; i < std::size(cards); ++i) {
                 if (i % 2 == 1) ImGui::SameLine(0, 8.0f);
                 if (DrawStudioCard(cards[i].title, cards[i].title, cards[i].sub,
                                    params.colorFilter == cards[i].type,
-                                   cards[i].top, cards[i].bot, 0, 1.0f, colCardW, 56.0f)) {
+                                   cards[i].top, cards[i].bot, 0, 1.0f, fCardW, 54.0f)) {
                     params.colorFilter = cards[i].type;
                 }
             }
+            ImGui::EndChild();
 
             ImGui::Spacing();
             ImGui::Separator();

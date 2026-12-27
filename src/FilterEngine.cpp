@@ -25,6 +25,9 @@ bool FilterEngine::Init(const std::string& shaderDir, const std::string& assetsD
     if (!m_shader.LoadFromFiles((dir / "webcam.vert").string(), (dir / "webcam.frag").string())) {
         return false;
     }
+    if (!m_postShader.LoadFromFiles((dir / "post_filter.vert").string(), (dir / "post_filter.frag").string())) {
+        return false;
+    }
     if (!m_overlay.Init(shaderDir, assetsDir)) {
         return false;
     }
@@ -308,8 +311,38 @@ void FilterEngine::RenderToFBO(const FilterParams& params,
     glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, m_texWidth, m_texHeight);
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    // Pass 2: High-res RGBA AR stickers, 3D Soft-Light UV makeup, soft drop shadows, interactive particles & mesh HUD
+    // Pass 2: High-res RGBA AR stickers, 3D Soft-Light UV makeup, joined eyeliner, 3D lashes & interactive particles
     m_overlay.Render(face, params, m_texWidth, m_texHeight, timeSeconds, dtSeconds, activeMaskTex, m_sceneCopyTex);
+
+    // Pass 3: POST-COMPOSITE COLOR GRADE & ATMOSPHERE FILTER (ABOVE Makeup, Eyeliner, Lashes & 3D Props!)
+    // Grades skin + makeup + lashes + 3D props cohesively as one seamless photographic frame!
+    if (params.colorFilter != ColorFilterType::None && params.filterStrength > 0.005f && m_postShader.IsValid()) {
+        glBindTexture(GL_TEXTURE_2D, m_sceneCopyTex);
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, m_texWidth, m_texHeight);
+        glBindTexture(GL_TEXTURE_2D, 0);
+
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
+
+        m_postShader.Use();
+        gl::ActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, m_sceneCopyTex);
+        m_postShader.SetInt("uSceneTex", 0);
+        m_postShader.SetInt("uColorFilter", static_cast<int>(params.colorFilter));
+        m_postShader.SetFloat("uFilterStrength", params.filterStrength);
+        m_postShader.SetFloat("uFilmGrain", params.filmGrain);
+        m_postShader.SetFloat("uTime", timeSeconds);
+        m_postShader.SetVec2("uResolution", glm::vec2(static_cast<float>(m_texWidth), static_cast<float>(m_texHeight)));
+        m_postShader.SetFloat("uWinkActive", m_winkPulse);
+        m_postShader.SetInt("uFaceDetected", face.detected ? 1 : 0);
+        m_postShader.SetVec2("uFaceCenter", face.faceCenter);
+        m_postShader.SetFloat("uFaceWidth", face.faceWidth);
+        m_postShader.SetFloat("uFaceHeight", face.faceHeight);
+
+        gl::BindVertexArray(m_vao);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        gl::BindVertexArray(0);
+    }
 
     gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
 }

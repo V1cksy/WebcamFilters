@@ -10,7 +10,7 @@ Engineered for live video, streaming, and gameplay on **any PC** — zero Python
 
 ### Modular 4-Layer Composable Studio
 Mix and match every layer independently inside a dark studio dock alongside an unobstructed 16:9 HD camera stage and a live Expressions HUD:
-* **Layer 1 — Color Grades & Atmosphere:** `SNOW Milky`, `Vintage 35mm` (with real-time Soft-Light film grain), `Soft Pro-Mist`, `Cool Editorial`, `Cyber Neon`, and `Comic Ink`.
+* **Layer 1 — Post-Composite Color Grades & Atmosphere (Graded ABOVE Makeup & Props):** `SNOW Milky`, `Berry Milk`, `Vintage 35mm` (with adjustable live film grain), `Golden Hour`, `Soft Pro-Mist`, `Sakura Dream`, `Fuji Classic`, `Matcha Cream`, `Midnight Blue`, `Cool Editorial`, `Cyber Neon`, and `Comic Ink`.
 * **Layer 2 — Independent 3D Face-Mesh Makeup (12 Separated Controls):**
   * Presets including **Anime Doll**, **SNOW Natural**, **SNOW Idol**, **Goth Glam**, **Sunkissed**, **Peach Daily**, and **Bare Face**.
   * Every component is independently tunable (`0.00` = off): **Eyeliner** (complete joined concave cat-eye wing with hardware `fwidth()` anti-aliasing and camera-black-level matched velvet ink), **Wing Size**, **Inner/Lower Liner** (tear-duct point + smoky outer-lower shadow), **Upper 3D Manga Lashes** & **Lower 3D Anime Lashes** (curved 3D textured lash ribbons that lift in profile and pitch naturally on blink), **Eyeshadow**, **Aegyo-Sal**, **Cheek Blush**, **Nose Blush**, **Warm Skin-Tone Cinnamon Freckles**, **Lip Tint** (zero-lag inner-lip gap protection so lipstick never bleeds onto teeth), and **Lip Gloss**.
