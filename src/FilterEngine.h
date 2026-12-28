@@ -98,9 +98,9 @@ struct FilterParams {
     float makeupWing = 0.78f;            // Wing length & outer flare (0.00 = tightline, 0.78 = anime wing, 1.40 = bold siren)
     float makeupWingAngle = 0.42f;       // Wing tilt (-0.60 = downward puppy, 0.00 = straight, +1.00 = high upturned siren)
     float makeupLinerThick = 0.92f;      // Eyeliner band & wing thickness (0.35 = ultra-slim, 1.60 = bold editorial)
-    float makeupInnerLowerLiner = 0.68f; // Separate anime inner-corner point ('<') + smoky outer-lower lashline shadow
-    float makeupLashes = 0.92f;          // True 3D D-curled Manga upper cluster lashes (up to 1.60 big doll lashes!)
-    float makeupLowerLashes = 0.56f;     // Separate 3D dainty anime lower lashes
+    float makeupInnerLowerLiner = 0.00f; // Optional smoky outer-lower shadow only (OFF by default; no inner-corner hook!)
+    float makeupLashes = 0.92f;          // True 3D D-curled refined anime triangle upper lashes (up to 1.50!)
+    float makeupLowerLashes = 0.00f;     // Optional 3D dainty anime lower lashes (OFF by default on all filters!)
     float makeupFreckles = 0.68f;        // Skin-adaptive warm cinnamon-brown freckles (never black!)
 
     // Personalized Custom Makeup Colors (used when makeupStyle == MakeupStyle::Custom!)

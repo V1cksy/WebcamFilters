@@ -727,62 +727,27 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
         }
 
         // -----------------------------------------------------------------
-        // PART 2 (SEPARATE): ANIME INNER CORNER ('<') & SMOKY OUTER-LOWER SHADOW-LINER
+        // PART 2 (OPTIONAL, OFF BY DEFAULT): SOFT SMOKY OUTER-LOWER SHADOW-LINER
+        // (Inner-corner '<' hook removed per user preference!)
         // -----------------------------------------------------------------
         if (params.makeupInnerLowerLiner > 0.01f) {
             const float ilAmt = std::clamp(params.makeupInnerLowerLiner, 0.0f, 1.2f);
-            const float foxMul = (shape == EyelinerShape::FoxSiren) ? 1.35f : 1.0f;
-
-            // 2a. Soft smoky espresso-plum outer-lower shadow-liner (offset cleanly below lower waterline!)
-            {
-                std::vector<glm::vec2> lb, lt;
-                std::vector<float> lz;
-                constexpr int kLoSegs = 16;
-                for (int i = 0; i <= kLoSegs; ++i) {
-                    float f = static_cast<float>(i) / static_cast<float>(kLoSegs);
-                    float t = 0.50f + 0.50f * f;
-                    float pz = loZ[8];
-                    glm::vec2 base = sampleLower(t, pz) - eyeUp * (eyeW * 0.006f);
-                    float bell = std::sin(f * kPi * 0.90f);
-                    float wThick = eyeW * 0.048f * bell;
-                    lt.push_back(base + eyeUp * (eyeW * 0.004f * bell));
-                    lb.push_back(base - eyeUp * wThick);
-                    lz.push_back(pz);
-                }
-                float lowerVis = eyeVis * (1.0f - 0.70f * closedAmt);
-                drawRibbon(lb, lt, lz, lz, lowerVis, glm::vec3(0.18f, 0.11f, 0.13f), ilAmt * 0.46f, 0.84f);
+            std::vector<glm::vec2> lb, lt;
+            std::vector<float> lz;
+            constexpr int kLoSegs = 16;
+            for (int i = 0; i <= kLoSegs; ++i) {
+                float f = static_cast<float>(i) / static_cast<float>(kLoSegs);
+                float t = 0.50f + 0.50f * f;
+                float pz = loZ[8];
+                glm::vec2 base = sampleLower(t, pz) - eyeUp * (eyeW * 0.006f);
+                float bell = std::sin(f * kPi * 0.90f);
+                float wThick = eyeW * 0.048f * bell;
+                lt.push_back(base + eyeUp * (eyeW * 0.004f * bell));
+                lb.push_back(base - eyeUp * wThick);
+                lz.push_back(pz);
             }
-
-            // 2b. Dainty anime / fox inner corner point ('<') hugging the true tear duct!
-            {
-                glm::vec2 innerTip = pInner - eyeOut * (eyeW * 0.056f * foxMul * std::min(ilAmt, 1.15f)) - eyeUp * (eyeW * 0.016f);
-                std::vector<glm::vec2> ib, it;
-                std::vector<float> iz;
-                for (int i = 0; i <= 10; ++i) {
-                    float f = static_cast<float>(i) / 10.0f;
-                    float pz = upZ[0];
-                    glm::vec2 p = (f < 0.32f) ? glm::mix(innerTip, pInner, f / 0.32f)
-                                              : sampleUpper((f - 0.32f) / 0.68f * 0.24f, pz);
-                    float h = eyeW * 0.022f * std::sin(f * kPi);
-                    ib.push_back(p);
-                    it.push_back(p + eyeUp * h);
-                    iz.push_back(pz);
-                }
-                drawRibbon(ib, it, iz, iz, eyeVis, linerCol, ilAmt * 0.80f, 0.22f);
-
-                ib.clear(); it.clear(); iz.clear();
-                for (int i = 0; i <= 8; ++i) {
-                    float f = static_cast<float>(i) / 8.0f;
-                    float pz = loZ[0];
-                    glm::vec2 p = (f < 0.36f) ? glm::mix(innerTip, pInner, f / 0.36f)
-                                              : sampleLower((f - 0.36f) / 0.64f * 0.20f, pz);
-                    float h = eyeW * 0.015f * std::sin(f * kPi);
-                    it.push_back(p);
-                    ib.push_back(p - eyeUp * h);
-                    iz.push_back(pz);
-                }
-                drawRibbon(ib, it, iz, iz, eyeVis, glm::mix(linerCol, glm::vec3(0.12f, 0.08f, 0.09f), 0.5f), ilAmt * 0.56f, 0.38f);
-            }
+            float lowerVis = eyeVis * (1.0f - 0.70f * closedAmt);
+            drawRibbon(lb, lt, lz, lz, lowerVis, glm::vec3(0.18f, 0.11f, 0.13f), ilAmt * 0.46f, 0.84f);
         }
     };
 
