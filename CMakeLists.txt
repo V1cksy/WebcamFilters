@@ -130,6 +130,22 @@ if(NOT EXISTS "${OCCLUSION_SEG_MODEL}")
     endif()
 endif()
 
+set(IRIS_LANDMARK_MODEL "${MODELS_DIR}/iris_landmark.onnx")
+if(NOT EXISTS "${IRIS_LANDMARK_MODEL}")
+    message(STATUS "[LuminaAR] Downloading MediaPipe 64x64 Dedicated Eye/Iris Contour Refiner ONNX...")
+    file(DOWNLOAD
+        "https://raw.githubusercontent.com/keijiro/IrisBarracuda/main/Packages/jp.keijiro.mediapipe.iris/ONNX/iris_landmark_barracuda.onnx"
+        "${IRIS_LANDMARK_MODEL}"
+        STATUS DL_STATUS_IRIS
+        SHOW_PROGRESS
+    )
+    list(GET DL_STATUS_IRIS 0 DL_CODE_IRIS)
+    if(NOT DL_CODE_IRIS EQUAL 0)
+        file(REMOVE "${IRIS_LANDMARK_MODEL}")
+        message(WARNING "[LuminaAR] Failed to download Iris Landmark model: ${DL_STATUS_IRIS}")
+    endif()
+endif()
+
 # Compile Dear ImGui as a static library with GLFW + OpenGL3 backends
 add_library(imgui STATIC
     ${imgui_SOURCE_DIR}/imgui.cpp

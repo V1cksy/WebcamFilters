@@ -289,13 +289,15 @@ int main(int argc, char** argv) {
     std::filesystem::path landmarkerPath = modelsDir / "face_landmarker_Nx3x256x256.onnx";
     std::filesystem::path turboPath      = modelsDir / "face_mesh_Nx3x192x192.onnx";
     std::filesystem::path occlusionPath  = modelsDir / "selfie_multiclass_256x256.onnx";
+    std::filesystem::path irisPath       = modelsDir / "iris_landmark.onnx";
     if (!std::filesystem::exists(landmarkerPath)) landmarkerPath = turboPath;
 
     bool aiReady = tracker.Init(
         (modelsDir / "face_detection_short_range.onnx").string(),
         landmarkerPath.string(),
         occlusionPath.string(),
-        turboPath.string());
+        turboPath.string(),
+        irisPath.string());
 
     std::vector<CameraDeviceInfo> devices = CameraCapture::ListDevices();
     CameraCapture camera;

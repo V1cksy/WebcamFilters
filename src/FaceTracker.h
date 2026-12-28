@@ -41,7 +41,8 @@ public:
     bool Init(const std::string& blazeFaceModelPath,
               const std::string& faceMeshModelPath,
               const std::string& occlusionSegModelPath = "",
-              const std::string& turboFaceMeshModelPath = "");
+              const std::string& turboFaceMeshModelPath = "",
+              const std::string& irisModelPath = "");
     void Shutdown();
 
     // Switch live between Balanced 256x256 (10ms, 478-pt) and Turbo 192x192 (3.4ms, 468-pt)!
@@ -99,22 +100,28 @@ private:
     bool RunFaceMesh(const FrameRGB& frame, const Roi& roi,
                      std::array<glm::vec3, kFaceMeshLandmarkCount>& outLandmarksNorm,
                      float& outConfidence);
-    void RefineEyeContoursPhotometric(const FrameRGB& frame,
-                                      std::array<glm::vec3, kFaceMeshLandmarkCount>& landmarksNorm,
-                                      float& outPhotoLeftClosed,
-                                      float& outPhotoRightClosed) const;
-    void ComputeAnchorsAndExpressions(FaceTrackingResult& res, float aspectRatio, float dtSeconds,
-                                      float photoLeftClosed, float photoRightClosed);
+    bool RunSingleIrisEye(Ort::Session* session,
+                          const FrameRGB& frame,
+                          const glm::vec2& cornerStartPx,
+                          const glm::vec2& cornerEndPx,
+                          bool isRightEye,
+                          std::vector<float>& inputBuf,
+                          std::array<glm::vec2, 71>& outContourNorm) const;
+    void RefineEyesNeural(const FrameRGB& frame,
+                          std::array<glm::vec3, kFaceMeshLandmarkCount>& landmarksNorm);
+    void ComputeAnchorsAndExpressions(FaceTrackingResult& res, float aspectRatio, float dtSeconds);
     Roi RoiFromLandmarks(const std::array<glm::vec3, kFaceMeshLandmarkCount>& lms, int imgW, int imgH) const;
 
     static void GenerateBlazeFaceAnchors(std::vector<Anchor>& anchors);
-    static void SampleBilinearRGB(const FrameRGB& frame, float fx, float fy, float& r, float& g, float& b);
+    static void SampleBilinearRGB(const FrameRGB& frame, float fx, float fy, float& r, float& g, float& b, bool clampBorder = false);
 
     // ONNX Runtime objects
     std::unique_ptr<Ort::Env> m_env;
     std::unique_ptr<Ort::Session> m_detectorSession;
     std::unique_ptr<Ort::Session> m_meshSession;
     std::unique_ptr<Ort::Session> m_turboMeshSession;
+    std::unique_ptr<Ort::Session> m_irisLeftSession;
+    std::unique_ptr<Ort::Session> m_irisRightSession;
     std::unique_ptr<Ort::Session> m_segSession;
     std::string m_detectorInputName;
     std::vector<std::string> m_detectorOutputNames;
@@ -122,6 +129,10 @@ private:
     std::vector<std::string> m_meshOutputNames;
     std::string m_turboMeshInputName;
     std::vector<std::string> m_turboMeshOutputNames;
+    std::string m_irisInputName;
+    std::vector<std::string> m_irisOutputNames;
+    bool m_irisInputNHWC = false;
+    std::atomic<bool> m_irisLoaded{false};
     std::string m_segInputName;
     std::string m_segOutputName;
     bool m_segInputNHWC = true;
@@ -138,6 +149,8 @@ private:
     std::vector<Anchor> m_anchors;
     std::vector<float> m_detectorInputBuffer;
     std::vector<float> m_meshInputBuffer;
+    std::vector<float> m_irisInputBufferL;
+    std::vector<float> m_irisInputBufferR;
     std::vector<float> m_segInputBuffer;
     std::vector<float> m_segFaceBuf;
     std::vector<float> m_segHandBuf;
@@ -147,8 +160,8 @@ private:
     // Temporal smoothing calibrated for zero-lag fast motion & crisp blinks/speech!
     std::array<OneEuroFilterVec3, kFaceMeshLandmarkCount> m_landmarkFilters;
     OneEuroFilter1D m_mouthOpenFilter{10.0f, 35.0f, 12.0f};
-    OneEuroFilter1D m_leftBlinkFilter{12.0f, 40.0f, 14.0f};
-    OneEuroFilter1D m_rightBlinkFilter{12.0f, 40.0f, 14.0f};
+    OneEuroFilter1D m_leftBlinkFilter{10.0f, 55.0f, 14.0f};
+    OneEuroFilter1D m_rightBlinkFilter{10.0f, 55.0f, 14.0f};
     OneEuroFilter1D m_smileFilter{6.0f, 20.0f, 8.0f};
     OneEuroFilter1D m_browFilter{7.0f, 22.0f, 8.0f};
 
@@ -159,8 +172,8 @@ private:
     bool m_hasPrevCenter = false;
     int m_framesSinceDetect = 0;
     int m_lostFrames = 0;
-    float m_baselineLeftEAR = 0.27f;
-    float m_baselineRightEAR = 0.27f;
+    float m_baselineLeftEAR = 0.34f;
+    float m_baselineRightEAR = 0.34f;
     float m_smoothInnerGap = 0.0f;
 
     // Threading (Face Landmarker + parallel Hand/Object Occlusion Segmenter)
