@@ -71,6 +71,15 @@ enum class WarpType : int {
     Mirror = 5
 };
 
+// Flexible Eyeliner Shape Presets (freely combinable with Wing Size, Angle & Thickness sliders!)
+enum class EyelinerShape : int {
+    CatWing = 0,   // Classic sharp upturned joined cat-eye wing
+    Puppy = 1,     // K-beauty cute rounded downward/straight innocent puppy liner
+    FoxSiren = 2,  // Sleek elongated lifted siren wing + sharp inner-corner fox accent
+    Tightline = 3, // Natural slim lash-root tightline with tiny soft outer taper
+    Graphic = 4    // Bold dramatic thick editorial wing
+};
+
 struct FilterParams {
     // Modular 4-Layer Studio State (100% composable!)
     ColorFilterType colorFilter = ColorFilterType::SnowMilky;
@@ -85,9 +94,12 @@ struct FilterParams {
     float makeupEyeshadow = 0.44f;       // Soft upper & outer-corner eyeshadow wash
     float makeupShimmer = 0.46f;         // Under-eye aegyo-sal cushion + lid/inner-corner glow
     float makeupLiner = 0.88f;           // Complete joined winged eyeliner opacity
-    float makeupWing = 0.78f;            // Wing length & outer flare (0.00 = tightline, 0.78 = anime wing, 1.20 = bold siren)
+    EyelinerShape eyelinerShape = EyelinerShape::CatWing; // Flexible eyeliner shape style
+    float makeupWing = 0.78f;            // Wing length & outer flare (0.00 = tightline, 0.78 = anime wing, 1.40 = bold siren)
+    float makeupWingAngle = 0.42f;       // Wing tilt (-0.60 = downward puppy, 0.00 = straight, +1.00 = high upturned siren)
+    float makeupLinerThick = 0.92f;      // Eyeliner band & wing thickness (0.35 = ultra-slim, 1.60 = bold editorial)
     float makeupInnerLowerLiner = 0.68f; // Separate anime inner-corner point ('<') + smoky outer-lower lashline shadow
-    float makeupLashes = 0.82f;          // True 3D curled Manga upper cluster lashes
+    float makeupLashes = 0.92f;          // True 3D D-curled Manga upper cluster lashes (up to 1.60 big doll lashes!)
     float makeupLowerLashes = 0.56f;     // Separate 3D dainty anime lower lashes
     float makeupFreckles = 0.68f;        // Skin-adaptive warm cinnamon-brown freckles (never black!)
 

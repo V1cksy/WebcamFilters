@@ -850,9 +850,11 @@ int main(int argc, char** argv) {
                         params.makeupBlush = 0.62f; params.makeupNoseBlush = 0.55f;
                         params.makeupLip = 0.68f;   params.makeupLipGloss = 0.00f;
                         params.makeupEyeshadow = 0.44f; params.makeupShimmer = 0.46f;
-                        params.makeupLiner = 0.88f; params.makeupWing = 0.78f;
+                        params.makeupLiner = 0.88f;
+                        params.eyelinerShape = EyelinerShape::CatWing;
+                        params.makeupWing = 0.78f; params.makeupWingAngle = 0.42f; params.makeupLinerThick = 0.92f;
                         params.makeupInnerLowerLiner = 0.68f;
-                        params.makeupLashes = 0.82f; params.makeupLowerLashes = 0.56f;
+                        params.makeupLashes = 0.92f; params.makeupLowerLashes = 0.56f;
                         params.makeupFreckles = 0.68f;
                         params.customLipColor = glm::vec3(0.92f, 0.28f, 0.46f);
                         params.customShadowColor = glm::vec3(0.92f, 0.52f, 0.62f);
@@ -863,9 +865,11 @@ int main(int argc, char** argv) {
                         params.makeupBlush = 0.66f; params.makeupNoseBlush = 0.42f;
                         params.makeupLip = 0.58f;   params.makeupLipGloss = 0.00f;
                         params.makeupEyeshadow = 0.44f; params.makeupShimmer = 0.52f;
-                        params.makeupLiner = 0.72f; params.makeupWing = 0.62f;
+                        params.makeupLiner = 0.72f;
+                        params.eyelinerShape = EyelinerShape::Puppy;
+                        params.makeupWing = 0.64f; params.makeupWingAngle = -0.18f; params.makeupLinerThick = 0.80f;
                         params.makeupInnerLowerLiner = 0.35f;
-                        params.makeupLashes = 0.74f; params.makeupLowerLashes = 0.44f;
+                        params.makeupLashes = 0.84f; params.makeupLowerLashes = 0.44f;
                         params.makeupFreckles = 0.28f;
                         params.customLipColor = glm::vec3(0.98f, 0.54f, 0.68f);
                         params.customShadowColor = glm::vec3(0.98f, 0.66f, 0.76f);
@@ -876,9 +880,11 @@ int main(int argc, char** argv) {
                         params.makeupBlush = 0.46f; params.makeupNoseBlush = 0.15f;
                         params.makeupLip = 0.62f;   params.makeupLipGloss = 0.00f;
                         params.makeupEyeshadow = 0.58f; params.makeupShimmer = 0.78f;
-                        params.makeupLiner = 0.86f; params.makeupWing = 0.84f;
+                        params.makeupLiner = 0.86f;
+                        params.eyelinerShape = EyelinerShape::FoxSiren;
+                        params.makeupWing = 0.92f; params.makeupWingAngle = 0.68f; params.makeupLinerThick = 0.84f;
                         params.makeupInnerLowerLiner = 0.58f;
-                        params.makeupLashes = 0.78f; params.makeupLowerLashes = 0.46f;
+                        params.makeupLashes = 0.90f; params.makeupLowerLashes = 0.46f;
                         params.makeupFreckles = 0.00f;
                         params.customLipColor = glm::vec3(0.82f, 0.38f, 0.64f);
                         params.customShadowColor = glm::vec3(0.70f, 0.62f, 0.94f);
@@ -889,25 +895,31 @@ int main(int argc, char** argv) {
                         params.makeupBlush = 0.42f; params.makeupNoseBlush = 0.15f;
                         params.makeupLip = 0.42f;   params.makeupLipGloss = 0.00f;
                         params.makeupEyeshadow = 0.28f; params.makeupShimmer = 0.28f;
-                        params.makeupLiner = 0.45f; params.makeupWing = 0.40f;
+                        params.makeupLiner = 0.48f;
+                        params.eyelinerShape = EyelinerShape::Puppy;
+                        params.makeupWing = 0.48f; params.makeupWingAngle = -0.22f; params.makeupLinerThick = 0.65f;
                         params.makeupInnerLowerLiner = 0.18f;
-                        params.makeupLashes = 0.48f; params.makeupLowerLashes = 0.22f;
+                        params.makeupLashes = 0.58f; params.makeupLowerLashes = 0.24f;
                         params.makeupFreckles = 0.00f;
                     } else if (cards[i].style == MakeupStyle::SnowIdol) {
                         params.makeupBlush = 0.40f; params.makeupNoseBlush = 0.22f;
                         params.makeupLip = 0.48f;   params.makeupLipGloss = 0.00f;
                         params.makeupEyeshadow = 0.34f; params.makeupShimmer = 0.72f;
-                        params.makeupLiner = 0.62f; params.makeupWing = 0.55f;
+                        params.makeupLiner = 0.64f;
+                        params.eyelinerShape = EyelinerShape::CatWing;
+                        params.makeupWing = 0.58f; params.makeupWingAngle = 0.26f; params.makeupLinerThick = 0.76f;
                         params.makeupInnerLowerLiner = 0.38f;
-                        params.makeupLashes = 0.66f; params.makeupLowerLashes = 0.36f;
+                        params.makeupLashes = 0.78f; params.makeupLowerLashes = 0.38f;
                         params.makeupFreckles = 0.00f;
                     } else if (cards[i].style == MakeupStyle::GothGlam) {
                         params.makeupBlush = 0.38f; params.makeupNoseBlush = 0.00f;
                         params.makeupLip = 0.76f;   params.makeupLipGloss = 0.00f;
                         params.makeupEyeshadow = 0.68f; params.makeupShimmer = 0.35f;
-                        params.makeupLiner = 0.94f; params.makeupWing = 0.92f;
-                        params.makeupInnerLowerLiner = 0.72f;
-                        params.makeupLashes = 0.85f; params.makeupLowerLashes = 0.52f;
+                        params.makeupLiner = 0.96f;
+                        params.eyelinerShape = EyelinerShape::Graphic;
+                        params.makeupWing = 1.05f; params.makeupWingAngle = 0.62f; params.makeupLinerThick = 1.18f;
+                        params.makeupInnerLowerLiner = 0.76f;
+                        params.makeupLashes = 1.05f; params.makeupLowerLashes = 0.58f;
                         params.makeupFreckles = 0.00f;
                         params.customLipColor = glm::vec3(0.54f, 0.14f, 0.24f);
                         params.customShadowColor = glm::vec3(0.42f, 0.24f, 0.40f);
@@ -918,17 +930,21 @@ int main(int argc, char** argv) {
                         params.makeupBlush = 0.56f; params.makeupNoseBlush = 0.48f;
                         params.makeupLip = 0.44f;   params.makeupLipGloss = 0.00f;
                         params.makeupEyeshadow = 0.26f; params.makeupShimmer = 0.18f;
-                        params.makeupLiner = 0.35f; params.makeupWing = 0.35f;
+                        params.makeupLiner = 0.38f;
+                        params.eyelinerShape = EyelinerShape::Tightline;
+                        params.makeupWing = 0.35f; params.makeupWingAngle = 0.08f; params.makeupLinerThick = 0.60f;
                         params.makeupInnerLowerLiner = 0.12f;
-                        params.makeupLashes = 0.42f; params.makeupLowerLashes = 0.18f;
+                        params.makeupLashes = 0.52f; params.makeupLowerLashes = 0.22f;
                         params.makeupFreckles = 0.72f;
                     } else if (cards[i].style == MakeupStyle::PeachDaily) {
                         params.makeupBlush = 0.48f; params.makeupNoseBlush = 0.28f;
                         params.makeupLip = 0.46f;   params.makeupLipGloss = 0.00f;
                         params.makeupEyeshadow = 0.28f; params.makeupShimmer = 0.26f;
-                        params.makeupLiner = 0.42f; params.makeupWing = 0.42f;
+                        params.makeupLiner = 0.44f;
+                        params.eyelinerShape = EyelinerShape::Puppy;
+                        params.makeupWing = 0.45f; params.makeupWingAngle = -0.15f; params.makeupLinerThick = 0.68f;
                         params.makeupInnerLowerLiner = 0.15f;
-                        params.makeupLashes = 0.46f; params.makeupLowerLashes = 0.20f;
+                        params.makeupLashes = 0.58f; params.makeupLowerLashes = 0.24f;
                         params.makeupFreckles = 0.20f;
                     }
                 }
@@ -962,14 +978,44 @@ int main(int argc, char** argv) {
             }
 
             ImGui::PushItemWidth(slW);
-            ImGui::TextColored(accentRose, "EYES (EACH PART SEPARATE)");
-            ImGui::SliderFloat("Eyeliner",     &params.makeupLiner,           0.0f, 1.2f, "%.2f");
-            ImGui::SliderFloat("Wing Size",    &params.makeupWing,            0.0f, 1.2f, "%.2f");
-            ImGui::SliderFloat("Inner/Lower",  &params.makeupInnerLowerLiner, 0.0f, 1.2f, "%.2f");
-            ImGui::SliderFloat("Upper Lashes", &params.makeupLashes,          0.0f, 1.2f, "%.2f");
-            ImGui::SliderFloat("Lower Lashes", &params.makeupLowerLashes,     0.0f, 1.2f, "%.2f");
-            ImGui::SliderFloat("Eyeshadow",    &params.makeupEyeshadow,       0.0f, 1.2f, "%.2f");
-            ImGui::SliderFloat("Aegyo-Sal",    &params.makeupShimmer,         0.0f, 1.2f, "%.2f");
+            ImGui::TextColored(accentRose, "EYES & FLEXIBLE EYELINER SHAPE");
+            // 5-Shape Eyeliner Style Bar (sets natural defaults, still 100% customizable with sliders below!)
+            {
+                const float shBtnW = (ImGui::GetContentRegionAvail().x - 16.0f) * 0.20f;
+                struct LinerDef { EyelinerShape sh; const char* lbl; float wing; float ang; float thk; };
+                const LinerDef lds[5] = {
+                    {EyelinerShape::CatWing,   "Cat",   0.78f,  0.42f, 0.92f},
+                    {EyelinerShape::Puppy,     "Puppy", 0.66f, -0.25f, 0.84f},
+                    {EyelinerShape::FoxSiren,  "Siren", 1.02f,  0.72f, 0.82f},
+                    {EyelinerShape::Tightline, "Tight", 0.32f,  0.06f, 0.56f},
+                    {EyelinerShape::Graphic,   "Bold",  1.15f,  0.58f, 1.32f},
+                };
+                for (int i = 0; i < 5; ++i) {
+                    bool on = (params.eyelinerShape == lds[i].sh);
+                    if (on) {
+                        ImGui::PushStyleColor(ImGuiCol_Button, accentRose);
+                        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.06f, 0.05f, 0.08f, 1.0f));
+                    }
+                    if (ImGui::Button(lds[i].lbl, ImVec2(shBtnW, 24.0f))) {
+                        params.eyelinerShape    = lds[i].sh;
+                        params.makeupWing       = lds[i].wing;
+                        params.makeupWingAngle  = lds[i].ang;
+                        params.makeupLinerThick = lds[i].thk;
+                        if (params.makeupLiner < 0.15f) params.makeupLiner = 0.85f;
+                    }
+                    if (on) ImGui::PopStyleColor(2);
+                    if (i < 4) ImGui::SameLine(0, 4.0f);
+                }
+            }
+            ImGui::SliderFloat("Eyeliner",     &params.makeupLiner,           0.0f,  1.2f, "%.2f");
+            ImGui::SliderFloat("Wing Size",    &params.makeupWing,            0.0f,  1.4f, "%.2f");
+            ImGui::SliderFloat("Wing Angle",   &params.makeupWingAngle,      -0.6f,  1.0f, "%.2f");
+            ImGui::SliderFloat("Liner Thick",  &params.makeupLinerThick,      0.35f, 1.6f, "%.2f");
+            ImGui::SliderFloat("Inner/Lower",  &params.makeupInnerLowerLiner, 0.0f,  1.2f, "%.2f");
+            ImGui::SliderFloat("Upper Lashes", &params.makeupLashes,          0.0f,  1.5f, "%.2f");
+            ImGui::SliderFloat("Lower Lashes", &params.makeupLowerLashes,     0.0f,  1.5f, "%.2f");
+            ImGui::SliderFloat("Eyeshadow",    &params.makeupEyeshadow,       0.0f,  1.2f, "%.2f");
+            ImGui::SliderFloat("Aegyo-Sal",    &params.makeupShimmer,         0.0f,  1.2f, "%.2f");
 
             ImGui::Spacing();
             ImGui::TextColored(accentRose, "CHEEKS, FRECKLES & LIPS");

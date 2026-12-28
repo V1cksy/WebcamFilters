@@ -104,6 +104,8 @@ private:
                           const FrameRGB& frame,
                           const glm::vec2& cornerStartPx,
                           const glm::vec2& cornerEndPx,
+                          float cropSidePx,
+                          float cropAngleRad,
                           bool isRightEye,
                           std::vector<float>& inputBuf,
                           std::array<glm::vec2, 71>& outContourNorm) const;

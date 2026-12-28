@@ -134,8 +134,8 @@ float computeExactLipMask(vec2 sym, out float innerWeight) {
     float belowUpper = 1.0 - smoothstep(upY - 0.013, upY + 0.001, sym.y);
     float aboveLower = smoothstep(loY - 0.001, loY + 0.013, sym.y);
 
-    // Trigger inner-lip anti-aliasing strictly above resting closed-lip noise (> 0.032 -> genuinely parted lips!)
-    float openW = smoothstep(0.032, 0.072, uInnerMouthGap);
+    // Trigger inner-lip anti-aliasing strictly above resting closed-lip noise (> 0.042 -> genuinely parted lips!)
+    float openW = smoothstep(0.042, 0.088, uInnerMouthGap);
     float dInner = (sym.y >= 0.3061) ? max(0.0, sym.y - 0.3076) : max(0.0, 0.3047 - sym.y);
     float innerAA = mix(1.0, smoothstep(0.0012, 0.0128, dInner), openW);
 
@@ -589,7 +589,13 @@ void main() {
     float vis = smoothstep(0.06, 0.34, vFacing);
     vec2 maskUV = (uMirrorX == 1) ? vec2(1.0 - vScreenUV.x, vScreenUV.y) : vScreenUV;
     vec2 occ = texture(uFaceMask, clamp(maskUV, vec2(0.002), vec2(0.998))).rg;
-    vis *= occ.r;
+    // In the lip zone, guard against 256x256 dark-lip-crease segmentation jitter while STILL cleanly hiding behind hands/cups!
+    vec2 symM = vec2(abs(vCanonUV.x - 0.5), vCanonUV.y);
+    float inLipZone = (1.0 - smoothstep(0.115, 0.145, symM.x))
+                    * smoothstep(0.245, 0.265, symM.y)
+                    * (1.0 - smoothstep(0.355, 0.378, symM.y));
+    float lipSafeOcc = mix(occ.r, max(occ.r, 0.92 * (1.0 - occ.g)), inLipZone);
+    vis *= lipSafeOcc * (1.0 - occ.g);
 
     if (uPass == 0) {
         runMakeupPass(vCanonUV, vis);

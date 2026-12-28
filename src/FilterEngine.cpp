@@ -118,10 +118,10 @@ void FilterEngine::EnsureFramebufferSize(int width, int height) {
     gl::BindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_fboTexture, 0);
 
-    // 24-bit Depth Renderbuffer for true 3D face self-occlusion (hides occluded eyeliner/makeup behind nose!)
+    // 24-bit Depth + 8-bit Stencil Renderbuffer: 3D self-occlusion + 1-pass zero-double-blend lip/makeup stencil!
     gl::BindRenderbuffer(GL_RENDERBUFFER, m_fboDepthRbo);
-    gl::RenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
-    gl::FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_fboDepthRbo);
+    gl::RenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
+    gl::FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, m_fboDepthRbo);
     gl::BindRenderbuffer(GL_RENDERBUFFER, 0);
 
     if (gl::CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
@@ -245,10 +245,13 @@ void FilterEngine::RenderToFBO(const FilterParams& params,
     gl::BindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glViewport(0, 0, m_texWidth, m_texHeight);
     glDepthMask(GL_TRUE);
+    glStencilMask(0xFF);
     glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
     glClearColor(0.05f, 0.05f, 0.08f, 1.0f);
     glClearDepth(1.0);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glClearStencil(0);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
     GLuint activeMaskTex = (params.enableOcclusionMask && m_hasOcclusionMask)
                                ? m_occlusionMaskTex
