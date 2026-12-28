@@ -735,10 +735,16 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
     glm::vec3 noseOut = p3D(4) - 0.5f * (templeA + templeB);
     if (glm::dot(Forward, noseOut) < 0.0f) Forward = -Forward;
 
+    // Strictly 0.0 when facing forward (|yaw| <= 0.35 -> 100% bit-for-bit identical frontal lashes!),
+    // smoothly ramps to 1.0 on side turns so turned lashes stay bold and curl visibly past the eyelid edge!
+    float sideTurn = std::clamp((std::fabs(face.yaw) - 0.35f) / 0.50f, 0.0f, 1.0f);
+    sideTurn = sideTurn * sideTurn * (3.0f - 2.0f * sideTurn);
+
     auto projectWorld = [&](const glm::vec3& w) -> glm::vec3 {
         float zNorm = w.z * invAspect;
-        // -0.055 lift clears upper eyelid/brow crease completely while STILL occluding behind 3D nose bridge!
-        float ndcZ = std::clamp((zNorm - meanZ) * zScale - 0.055f, -0.94f, 0.94f);
+        // -0.055 lift (gently -0.080 in steep side profile) clears brow crease while STILL occluding behind 3D nose bridge!
+        float zLift = 0.055f + 0.025f * sideTurn;
+        float ndcZ = std::clamp((zNorm - meanZ) * zScale - zLift, -0.94f, 0.94f);
         return glm::vec3(w.x * invAspect, w.y, ndcZ);
     };
 
@@ -752,7 +758,7 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
     static const int kLowerEyeA[10] = {133, 155, 154, 153, 145, 144, 163, 7, 33, 130};
     static const int kLowerEyeB[10] = {362, 382, 381, 380, 374, 373, 390, 249, 263, 359};
 
-    auto flushLashMesh = [&](GLuint texId, const std::vector<SpriteVertex>& verts) {
+    auto flushLashMesh = [&](GLuint texId, const std::vector<SpriteVertex>& verts, float sideLashBoost) {
         if (!texId || verts.empty()) return;
         glEnable(GL_DEPTH_TEST);
         glDepthMask(GL_FALSE);
@@ -778,6 +784,7 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
         m_spriteShader.SetInt("uOcclusionMode", 2);
         m_spriteShader.SetFloat("uShadowMode", 0.0f);
         m_spriteShader.SetInt("uCosmeticInk", 1); // Camera-matched velvet ink!
+        m_spriteShader.SetFloat("uSideLashBoost", sideLashBoost);
 
         gl::BindVertexArray(m_spriteVao);
         gl::BindBuffer(GL_ARRAY_BUFFER, m_spriteVbo);
@@ -789,20 +796,27 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
         glDisable(GL_DEPTH_TEST);
     };
 
-    // Compute 2D projected eye widths for smooth side-profile far-eye occlusion fade!
+    // Compute 2D/3D eye widths & depths so turned side-profile lashes stay visible until truly behind the nose!
     float w2DA = glm::length(glm::vec2((face.landmarks[130].x - face.landmarks[133].x) * aspect,
                                        face.landmarks[130].y - face.landmarks[133].y));
     float w2DB = glm::length(glm::vec2((face.landmarks[359].x - face.landmarks[362].x) * aspect,
                                        face.landmarks[359].y - face.landmarks[362].y));
     float maxEyeW2D = std::max(0.01f, std::max(w2DA, w2DB));
+    float w3DA = glm::length(p3D(130) - p3D(133));
+    float w3DB = glm::length(p3D(359) - p3D(362));
+    float maxEyeW3D = std::max(0.012f, std::max(w3DA, w3DB));
+    float zEyeA = 0.5f * (face.landmarks[133].z + face.landmarks[130].z);
+    float zEyeB = 0.5f * (face.landmarks[362].z + face.landmarks[359].z);
+    float nearEyeZ = std::min(zEyeA, zEyeB);
 
-    // --- 1. ORIGINAL UPPER 3D MANGA CLUSTER LASHES (exact bf3562e!) ---
+    // --- 1. ORIGINAL UPPER 3D MANGA CLUSTER LASHES (exact bf3562e frontally, persistent in side profile!) ---
     if (drawUpper) {
         const float lashStrength = std::clamp(params.makeupLashes, 0.0f, 1.2f);
         std::vector<SpriteVertex> verts;
-        verts.reserve(2 * 20 * 2 * 6);
+        verts.reserve(20 * 2 * 6);
 
         auto emitUpperRibbon = [&](const int* indices) {
+            verts.clear();
             glm::vec3 lid3D[10];
             for (int i = 0; i < 10; ++i) lid3D[i] = p3D(indices[i]);
             glm::vec3 eyeVec = lid3D[9] - lid3D[0];
@@ -810,17 +824,29 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
             if (eyeW3D < 0.012f) return;
             glm::vec3 eyeOut = eyeVec / eyeW3D;
 
+            float zEye = 0.5f * (face.landmarks[indices[0]].z + face.landmarks[indices[9]].z);
+            bool isNearEye = (zEye <= nearEyeZ + 0.008f);
             float w2D = glm::length(glm::vec2((face.landmarks[indices[9]].x - face.landmarks[indices[0]].x) * aspect,
                                               face.landmarks[indices[9]].y - face.landmarks[indices[0]].y));
-            float profileVis = std::clamp((w2D / maxEyeW2D - 0.36f) / 0.32f, 0.0f, 1.0f);
+            float ratio2D = w2D / maxEyeW2D;
+            // Much less aggressive fade for lashes: near eye never fades, far eye stays 100% solid
+            // through steep ~72 deg turns (relying on the 3D nose-bridge depth buffer for real partial occlusion!),
+            // only tapering smoothly once the eye truly collapses past ratio2D < 0.20.
+            float profileVis = isNearEye ? 1.0f
+                                         : std::clamp((ratio2D - 0.05f) / 0.15f, 0.0f, 1.0f);
             if (profileVis <= 0.02f) return;
+
+            float eyeForeshorten = isNearEye ? 0.0f : std::clamp((0.82f - ratio2D) / 0.45f, 0.0f, 1.0f);
+            float eyeSideBoost = std::max(eyeForeshorten, sideTurn * 0.40f) * sideTurn;
+            // Recover MediaPipe's ~25-30% far-eye 3D compression on side turns (strictly equal to eyeW3D when frontal!)
+            float effEyeW3D = std::max(eyeW3D, maxEyeW3D * (0.94f * sideTurn));
 
             bool isDisplayLeft = (face.landmarks[indices[4]].x < face.noseTip.x);
             float closedAmt = std::clamp(isDisplayLeft ? face.leftEyeClosed : face.rightEyeClosed, 0.0f, 1.0f);
 
             constexpr int kCols = 20;
             glm::vec3 rowRoot[kCols + 1], rowMid[kCols + 1], rowTip[kCols + 1];
-            const float lashHeight3D = eyeW3D * (0.33f + 0.15f * lashStrength);
+            const float lashHeight3D = effEyeW3D * (0.33f + 0.15f * lashStrength) * (1.0f + 0.12f * eyeSideBoost);
 
             for (int c = 0; c <= kCols; ++c) {
                 float u = static_cast<float>(c) / static_cast<float>(kCols);
@@ -834,13 +860,15 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
                     float wf = (u - 0.92f) / 0.08f;
                     root = lid3D[9] + (eyeOut * 0.92f + Up * 0.36f) * (eyeW3D * 0.08f * wf);
                 }
-                root += Forward * (0.014f * eyeW3D);
+                root += Forward * (0.014f * effEyeW3D);
 
                 float fanOut = -0.08f + 0.60f * u;
-                glm::vec3 midDir = glm::normalize(Forward * 0.80f
+                float fwdBoostMid = 0.24f * sideTurn * (1.0f - 0.50f * closedAmt);
+                float fwdBoostTip = 0.30f * sideTurn * (1.0f - 0.50f * closedAmt);
+                glm::vec3 midDir = glm::normalize(Forward * (0.80f + fwdBoostMid)
                                                   + eyeOut * (fanOut * 0.40f)
                                                   + Up * (0.52f - 0.80f * closedAmt));
-                glm::vec3 tipDir = glm::normalize(Forward * (0.42f + 0.42f * closedAmt)
+                glm::vec3 tipDir = glm::normalize(Forward * (0.42f + fwdBoostTip + 0.42f * closedAmt)
                                                   + eyeOut * (fanOut * 0.68f)
                                                   + Up * (0.90f - 1.22f * closedAmt));
 
@@ -853,7 +881,7 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
                 rowTip[c]  = projectWorld(tip);
             }
 
-            float alpha = std::clamp(0.45f + 0.55f * lashStrength, 0.0f, 0.98f) * profileVis;
+            float alpha = std::clamp((0.45f + 0.55f * lashStrength) * (1.0f + 0.14f * eyeSideBoost), 0.0f, 0.98f) * profileVis;
             glm::vec4 tint(1.0f, 1.0f, 1.0f, alpha);
             for (int c = 0; c < kCols; ++c) {
                 float u0 = static_cast<float>(c) / static_cast<float>(kCols);
@@ -872,20 +900,21 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
                 verts.push_back({rowMid[c + 1],  {u1, 0.5f}, tint});
                 verts.push_back({rowTip[c + 1],  {u1, 0.0f}, tint});
             }
+            flushLashMesh(m_animeUpperLashTex, verts, eyeSideBoost);
         };
 
         emitUpperRibbon(kUpperEyeA);
         emitUpperRibbon(kUpperEyeB);
-        flushLashMesh(m_animeUpperLashTex, verts);
     }
 
     // --- 2. ORIGINAL LOWER 3D ANIME LASHES (OPTIONAL, OFF BY DEFAULT!) ---
     if (drawLower) {
         const float lowStrength = std::clamp(params.makeupLowerLashes, 0.0f, 1.2f);
         std::vector<SpriteVertex> verts;
-        verts.reserve(2 * 16 * 2 * 6);
+        verts.reserve(16 * 2 * 6);
 
         auto emitLowerRibbon = [&](const int* indices) {
+            verts.clear();
             glm::vec3 lid3D[10];
             for (int i = 0; i < 10; ++i) lid3D[i] = p3D(indices[i]);
             glm::vec3 eyeVec = lid3D[9] - lid3D[0];
@@ -895,15 +924,23 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
 
             bool isDisplayLeft = (face.landmarks[indices[4]].x < face.noseTip.x);
             float closedAmt = std::clamp(isDisplayLeft ? face.leftEyeClosed : face.rightEyeClosed, 0.0f, 1.0f);
+            float zEye = 0.5f * (face.landmarks[indices[0]].z + face.landmarks[indices[9]].z);
+            bool isNearEye = (zEye <= nearEyeZ + 0.008f);
             float w2D = glm::length(glm::vec2((face.landmarks[indices[9]].x - face.landmarks[indices[0]].x) * aspect,
                                               face.landmarks[indices[9]].y - face.landmarks[indices[0]].y));
-            float profileVis = std::clamp((w2D / maxEyeW2D - 0.36f) / 0.32f, 0.0f, 1.0f);
+            float ratio2D = w2D / maxEyeW2D;
+            float profileVis = isNearEye ? 1.0f
+                                         : std::clamp((ratio2D - 0.05f) / 0.15f, 0.0f, 1.0f);
             float blinkVis = (1.0f - std::clamp((closedAmt - 0.35f) / 0.45f, 0.0f, 1.0f)) * profileVis;
             if (blinkVis <= 0.02f) return;
 
+            float eyeForeshorten = isNearEye ? 0.0f : std::clamp((0.82f - ratio2D) / 0.45f, 0.0f, 1.0f);
+            float eyeSideBoost = std::max(eyeForeshorten, sideTurn * 0.40f) * sideTurn;
+            float effEyeW3D = std::max(eyeW3D, maxEyeW3D * (0.94f * sideTurn));
+
             constexpr int kCols = 16;
             glm::vec3 rowRoot[kCols + 1], rowMid[kCols + 1], rowTip[kCols + 1];
-            const float lashH = eyeW3D * (0.12f + 0.055f * lowStrength);
+            const float lashH = effEyeW3D * (0.12f + 0.055f * lowStrength) * (1.0f + 0.14f * eyeSideBoost);
 
             for (int c = 0; c <= kCols; ++c) {
                 float u = static_cast<float>(c) / static_cast<float>(kCols);
@@ -911,11 +948,11 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
                 int s = std::clamp(static_cast<int>(fIdx), 0, 8);
                 float lt = fIdx - static_cast<float>(s);
                 glm::vec3 root = evalCR3(lid3D[std::max(0, s - 1)], lid3D[s], lid3D[s + 1], lid3D[std::min(9, s + 2)], lt);
-                root += Forward * (0.012f * eyeW3D) - Up * (0.014f * eyeW3D);
+                root += Forward * (0.012f * effEyeW3D) - Up * (0.014f * effEyeW3D);
 
                 float fanOut = -0.06f + 0.46f * u;
-                glm::vec3 midDir = glm::normalize(Forward * 0.70f + eyeOut * (fanOut * 0.36f) - Up * 0.68f);
-                glm::vec3 tipDir = glm::normalize(Forward * 0.42f + eyeOut * (fanOut * 0.56f) - Up * 0.88f);
+                glm::vec3 midDir = glm::normalize(Forward * (0.70f + 0.20f * sideTurn) + eyeOut * (fanOut * 0.36f) - Up * 0.68f);
+                glm::vec3 tipDir = glm::normalize(Forward * (0.42f + 0.24f * sideTurn) + eyeOut * (fanOut * 0.56f) - Up * 0.88f);
 
                 glm::vec3 mid = root + midDir * (lashH * 0.52f);
                 glm::vec3 tip = root + tipDir * lashH;
@@ -924,7 +961,7 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
                 rowTip[c]  = projectWorld(tip);
             }
 
-            float alpha = std::clamp(0.18f + 0.62f * lowStrength, 0.0f, 0.85f) * blinkVis;
+            float alpha = std::clamp((0.18f + 0.62f * lowStrength) * (1.0f + 0.12f * eyeSideBoost), 0.0f, 0.88f) * blinkVis;
             glm::vec4 tint(1.0f, 1.0f, 1.0f, alpha);
             for (int c = 0; c < kCols; ++c) {
                 float u0 = static_cast<float>(c) / static_cast<float>(kCols);
@@ -944,11 +981,11 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
                 verts.push_back({rowTip[c + 1],  {u1, 1.0f}, tint});
                 verts.push_back({rowMid[c + 1],  {u1, 0.5f}, tint});
             }
+            flushLashMesh(m_animeLowerLashTex, verts, eyeSideBoost);
         };
 
         emitLowerRibbon(kLowerEyeA);
         emitLowerRibbon(kLowerEyeB);
-        flushLashMesh(m_animeLowerLashTex, verts);
     }
 }
 
@@ -1199,6 +1236,7 @@ void OverlayRenderer::DrawSticker(const std::string& key,
         m_spriteShader.SetInt("uOcclusionMode", 2); // Hide behind foreground hands/objects, never clip on hair!
         m_spriteShader.SetFloat("uShadowMode", shadowMode);
         m_spriteShader.SetInt("uCosmeticInk", 0);
+        m_spriteShader.SetFloat("uSideLashBoost", 0.0f);
 
         gl::BindVertexArray(m_spriteVao);
         gl::BindBuffer(GL_ARRAY_BUFFER, m_spriteVbo);
@@ -1523,6 +1561,7 @@ void OverlayRenderer::DrawNoseBandAidAR(const FaceTrackingResult& face, float in
         m_spriteShader.SetInt("uOcclusionMode", 1); // Sits directly on nose skin -> hide behind hands/fingers/objects!
         m_spriteShader.SetFloat("uShadowMode", shadowMode);
         m_spriteShader.SetInt("uCosmeticInk", 0);
+        m_spriteShader.SetFloat("uSideLashBoost", 0.0f);
 
         gl::BindVertexArray(m_spriteVao);
         gl::BindBuffer(GL_ARRAY_BUFFER, m_spriteVbo);
