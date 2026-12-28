@@ -434,12 +434,11 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
                        + (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3);
     };
 
-    // Exact 9-point real upper & lower eye contours ending RIGHT at the actual outer corner (33 / 263)
-    // — NEVER stretching 8-10px onto bare temple skin (130 / 359) which caused the flat horizontal outer ledge!
-    static const int kUpperEyeA[9] = {133, 173, 157, 158, 159, 160, 161, 246, 33};
-    static const int kUpperEyeB[9] = {362, 398, 384, 385, 386, 387, 388, 466, 263};
-    static const int kLowerEyeA[9] = {133, 155, 154, 153, 145, 144, 163, 7, 33};
-    static const int kLowerEyeB[9] = {362, 382, 381, 380, 374, 373, 390, 249, 263};
+    // Full 10-point upper & lower eye contours ending at TRUE outer lateral canthus (130 / 359)!
+    static const int kUpperEyeA[10] = {133, 173, 157, 158, 159, 160, 161, 246, 33, 130};
+    static const int kUpperEyeB[10] = {362, 398, 384, 385, 386, 387, 388, 466, 263, 359};
+    static const int kLowerEyeA[10] = {133, 155, 154, 153, 145, 144, 163, 7, 33, 130};
+    static const int kLowerEyeB[10] = {362, 382, 381, 380, 374, 373, 390, 249, 263, 359};
     static const int kBrowApexA = 105, kBrowTailA = 70;
     static const int kBrowApexB = 334, kBrowTailB = 300;
 
@@ -464,15 +463,12 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
         opacityScale = 0.94f;
     }
 
-    float wA = glm::length(toMetric(glm::vec2(face.landmarks[33].x, face.landmarks[33].y)) -
+    float wA = glm::length(toMetric(glm::vec2(face.landmarks[130].x, face.landmarks[130].y)) -
                            toMetric(glm::vec2(face.landmarks[133].x, face.landmarks[133].y)));
-    float wB = glm::length(toMetric(glm::vec2(face.landmarks[263].x, face.landmarks[263].y)) -
+    float wB = glm::length(toMetric(glm::vec2(face.landmarks[359].x, face.landmarks[359].y)) -
                            toMetric(glm::vec2(face.landmarks[362].x, face.landmarks[362].y)));
     float maxEyeW = std::max(0.01f, std::max(wA, wB));
-    const float wingParam  = std::clamp(params.makeupWing, 0.0f, 1.45f);
-    const float angleParam = std::clamp(params.makeupWingAngle, -0.65f, 1.05f);
-    const float thickParam = std::clamp(params.makeupLinerThick, 0.30f, 1.65f);
-    const EyelinerShape shape = params.eyelinerShape;
+    const float wingParam = std::clamp(params.makeupWing, 0.0f, 1.2f);
 
     auto drawRibbon = [&](const std::vector<glm::vec2>& botC,
                           const std::vector<glm::vec2>& topC,
@@ -485,10 +481,10 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
         m_eyelinerVerts.reserve(N * 2);
         for (size_t i = 0; i < N; ++i) {
             float t = static_cast<float>(i) / static_cast<float>(N - 1);
-            // Local per-vertex depth with clean -0.072 NDC lift: immune to head rotation & NEVER slices inner corners,
-            // while STILL occluding cleanly behind the 3D nose bridge on steep side-profile turns!
-            float botNdcZ = std::clamp((botZC[i] - meanZ) * zScale - 0.072f, -0.92f, 0.92f);
-            float topNdcZ = std::clamp((topZC[i] - meanZ) * zScale - 0.072f, -0.92f, 0.92f);
+            // Use -0.075 NDC lift + front-most upper-lid depth so protruding supraorbital skin NEVER slices holes
+            // in the filled wing triangle, while STILL occluding cleanly behind the 3D nose bridge on profile turns!
+            float botNdcZ = std::clamp((botZC[i] - meanZ) * zScale - 0.075f, -0.92f, 0.92f);
+            float topNdcZ = std::clamp((topZC[i] - meanZ) * zScale - 0.075f, -0.92f, 0.92f);
             m_eyelinerVerts.push_back({glm::vec3(toUV(botC[i]), botNdcZ), glm::vec2(t, -1.0f), eyeVis});
             m_eyelinerVerts.push_back({glm::vec3(toUV(topC[i]), topNdcZ), glm::vec2(t,  1.0f), eyeVis});
         }
@@ -526,9 +522,9 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
     };
 
     auto renderOneEye = [&](const int* upIdx, const int* loIdx, int browApexIdx, int browTailIdx) {
-        glm::vec2 upPts[9], loPts[9];
-        float upZ[9], loZ[9];
-        for (int i = 0; i < 9; ++i) {
+        glm::vec2 upPts[10], loPts[10];
+        float upZ[10], loZ[10];
+        for (int i = 0; i < 10; ++i) {
             const glm::vec3& uLm = face.landmarks[upIdx[i]];
             const glm::vec3& lLm = face.landmarks[loIdx[i]];
             upPts[i] = toMetric(glm::vec2(uLm.x, uLm.y)); upZ[i] = uLm.z;
@@ -537,7 +533,7 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
 
         glm::vec2 pInner    = upPts[0];
         glm::vec2 pApex     = upPts[4];
-        glm::vec2 pOuter    = upPts[8]; // Exact outer eye corner (33 / 263) — ZERO flat horizontal temple shelf!
+        glm::vec2 pOuter    = upPts[9]; // True outer lateral canthus (130 / 359)!
         glm::vec2 pBrowApex = toMetric(glm::vec2(face.landmarks[browApexIdx].x, face.landmarks[browApexIdx].y));
         glm::vec2 pBrowTail = toMetric(glm::vec2(face.landmarks[browTailIdx].x, face.landmarks[browTailIdx].y));
 
@@ -545,115 +541,67 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
         float eyeW = glm::length(eyeAxis);
         if (eyeW < 0.008f) return;
 
-        // Smoothly fade far-side rotated eye BEFORE extreme 3D foreshortening twists wing geometry!
         float eyeRatio = eyeW / maxEyeW;
-        float eyeVis = std::clamp((eyeRatio - 0.36f) / 0.34f, 0.0f, 1.0f);
+        // Fade ONLY on steep side-profile turns — NEVER erase eyeliner when you blink or close your eyes!
+        float eyeVis = std::clamp((eyeRatio - 0.30f) / 0.36f, 0.0f, 1.0f);
         if (eyeVis <= 0.02f) return;
 
         bool isDisplayLeft = (face.landmarks[upIdx[4]].x < face.noseTip.x);
         float closedAmt = std::clamp(isDisplayLeft ? face.leftEyeClosed : face.rightEyeClosed, 0.0f, 1.0f);
 
         glm::vec2 eyeOut = eyeAxis / eyeW;
-        // Stable vertical eyeUp anchored to head vertical spine (forehead->chin) blended with brow axis
-        // -> stays 100% immune to yaw foreshortening distortion when rotating your face!
-        glm::vec2 headSpine = toMetric(face.foreheadTop) - toMetric(face.chinTip);
-        float spLen = glm::length(headSpine);
-        glm::vec2 spineUp = (spLen > 1e-4f) ? (headSpine / spLen) : glm::vec2(0.0f, -1.0f);
-        glm::vec2 browUp = pBrowApex - pApex;
-        float bLen = glm::length(browUp);
-        glm::vec2 rawUp = (bLen > 1e-4f) ? glm::normalize((browUp / bLen) * 0.55f + spineUp * 0.45f) : spineUp;
+        glm::vec2 rawUp = pBrowApex - pApex;
         rawUp -= eyeOut * glm::dot(rawUp, eyeOut);
         float upLen = glm::length(rawUp);
-        glm::vec2 eyeUp = (upLen > 1e-4f) ? (rawUp / upLen) : spineUp;
+        glm::vec2 eyeUp = (upLen > 1e-4f) ? (rawUp / upLen) : glm::vec2(0.0f, -1.0f);
 
         auto sampleUpper = [&](float t, float& outZ) -> glm::vec2 {
-            float f = std::clamp(t, 0.0f, 1.0f) * 8.0f;
-            int s = std::clamp(static_cast<int>(f), 0, 7);
+            float f = std::clamp(t, 0.0f, 1.0f) * 9.0f;
+            int s = std::clamp(static_cast<int>(f), 0, 8);
             float lt = f - static_cast<float>(s);
-            int i0 = std::max(0, s - 1), i1 = s, i2 = s + 1, i3 = std::min(8, s + 2);
+            int i0 = std::max(0, s - 1), i1 = s, i2 = s + 1, i3 = std::min(9, s + 2);
             outZ = evalCR1(upZ[i0], upZ[i1], upZ[i2], upZ[i3], lt);
             glm::vec2 pt = evalCR2(upPts[i0], upPts[i1], upPts[i2], upPts[i3], lt);
-            // Sit 0.0px FLUSH directly along the true neural upper lashline (open, looking-down, half-closed, AND closed!)
-            // Tiny -0.005*eyeW root nestle guarantees ZERO floating skin gap under the eyeliner!
+            // Tiny downward kiss when eye closes so closed eyeliner fuses seamlessly into downward-pitched lash root!
             float midEnv = std::sin(std::clamp(t, 0.0f, 1.0f) * kPi);
-            return pt - eyeUp * (eyeW * (0.005f + 0.005f * closedAmt) * midEnv);
+            return pt - eyeUp * (eyeW * 0.014f * closedAmt * midEnv);
         };
         auto sampleLower = [&](float t, float& outZ) -> glm::vec2 {
-            float f = std::clamp(t, 0.0f, 1.0f) * 8.0f;
-            int s = std::clamp(static_cast<int>(f), 0, 7);
+            float f = std::clamp(t, 0.0f, 1.0f) * 9.0f;
+            int s = std::clamp(static_cast<int>(f), 0, 8);
             float lt = f - static_cast<float>(s);
-            int i0 = std::max(0, s - 1), i1 = s, i2 = s + 1, i3 = std::min(8, s + 2);
+            int i0 = std::max(0, s - 1), i1 = s, i2 = s + 1, i3 = std::min(9, s + 2);
             outZ = evalCR1(loZ[i0], loZ[i1], loZ[i2], loZ[i3], lt);
             return evalCR2(loPts[i0], loPts[i1], loPts[i2], loPts[i3], lt);
         };
 
         // -----------------------------------------------------------------
-        // PART 1: FLEXIBLE MULTI-SHAPE EYELINER (CatWing / Puppy / FoxSiren / Tightline / Graphic)
-        // + Live Wing Length, Wing Angle & Thickness controls! Stays visible when eyes close & rock-solid on head rotation!
+        // PART 1: ORIGINAL COMPLETE JOINED CONCAVE WINGED EYELINER (exact bf3562e!)
         // -----------------------------------------------------------------
         if (params.makeupLiner > 0.01f) {
-            // Shape-specific curve parameters modulated smoothly by user's live Angle, Length & Thickness sliders!
-            float shapeSmudge = smudge;
-            float shapeLenMul = 1.0f;
-            float shapeThickMul = 1.0f;
-            float baseJoin = 0.60f;
-            float curveSag = 0.016f; // + = concave sweep (Cat/Siren), - = rounded convex dome (Puppy)
+            float dummyZ = 0.0f;
+            glm::vec2 toTail = pBrowTail - pOuter;
+            float toTailLen = std::max(0.01f, glm::length(toTail));
+            glm::vec2 tailDir = toTail / toTailLen;
+            glm::vec2 loSlope = glm::normalize(pOuter - sampleLower(0.55f, dummyZ));
+            glm::vec2 rawDir = glm::normalize(tailDir * 0.55f + loSlope * 0.25f + eyeOut * 0.20f);
+            float maxUp = glm::mix(0.46f, 0.36f, closedAmt);
+            float minUp = glm::mix(0.26f, 0.20f, closedAmt);
+            float upComp = std::clamp(glm::dot(rawDir, eyeUp), minUp, maxUp);
+            float outComp = std::sqrt(std::max(0.01f, 1.0f - upComp * upComp));
+            glm::vec2 wingDir = eyeOut * outComp + eyeUp * upComp;
 
-            if (shape == EyelinerShape::Puppy) {
-                shapeSmudge = std::max(smudge, 0.26f); // Soft dreamy K-beauty edge
-                shapeLenMul = 0.96f;
-                shapeThickMul = 0.95f;
-                baseJoin = 0.62f;
-                curveSag = -0.026f; // Rounded cute descending upper curve!
-            } else if (shape == EyelinerShape::FoxSiren) {
-                shapeSmudge = 0.08f; // Ultra-razor siren ink
-                shapeLenMul = 1.18f;
-                shapeThickMul = 0.88f;
-                baseJoin = 0.56f;
-                curveSag = 0.024f;
-            } else if (shape == EyelinerShape::Tightline) {
-                shapeSmudge = 0.24f;
-                shapeLenMul = 0.42f;
-                shapeThickMul = 0.52f;
-                baseJoin = 0.76f;
-                curveSag = 0.004f;
-            } else if (shape == EyelinerShape::Graphic) {
-                shapeSmudge = 0.06f;
-                shapeLenMul = 1.24f;
-                shapeThickMul = 1.38f;
-                baseJoin = 0.46f;
-                curveSag = 0.020f;
-            }
-
-            // Compute wing direction cleanly in the yaw-stable (eyeOut, eyeUp) eye plane!
-            // angleParam in [-0.60 .. +1.00] smoothly maps from downward Puppy (-0.28) to sharp Siren (+0.62)!
-            float targetUp = std::clamp(angleParam * 0.54f + 0.14f, -0.32f, 0.64f);
-            // When closing eyes, gently soften extreme upward flick slightly so it follows the closed lid naturally
-            if (targetUp > 0.10f) targetUp = glm::mix(targetUp, targetUp * 0.78f, closedAmt);
-            float outComp = std::sqrt(std::max(0.08f, 1.0f - targetUp * targetUp));
-            glm::vec2 wingDir = eyeOut * outComp + eyeUp * targetUp;
-
-            // Foreshorten wing length naturally by eyeRatio^1.2 on side-profile turns so rotated wings NEVER poke out unnaturally!
-            float wingLen = eyeW * (0.02f + 0.30f * wingParam * shapeLenMul) * std::pow(eyeRatio, 0.45f) * eyeVis;
+            float wingLen = eyeW * (0.03f + 0.30f * wingParam) * eyeVis;
             glm::vec2 wingTip = pOuter + wingDir * wingLen;
-            // Puppy liner starts wing slightly lower at outer corner; Cat/Siren starts flush at pOuter
-            if (shape == EyelinerShape::Puppy && targetUp < 0.05f) {
-                wingTip -= eyeUp * (eyeW * 0.018f);
-            }
-
-            float zOuter = upZ[8];
+            float zOuter = upZ[9];
             float zBrowTail = face.landmarks[browTailIdx].z;
-            float toTailLen = std::max(0.01f, glm::length(pBrowTail - pOuter));
-            float wingTipZ = glm::mix(zOuter, zBrowTail, std::clamp(wingLen / toTailLen, 0.0f, 0.65f));
+            float wingTipZ = glm::mix(zOuter, zBrowTail, std::clamp(wingLen / toTailLen, 0.0f, 0.85f));
 
-            // Connect-back join point along upper eyelid arch
-            float tJoin = std::clamp(baseJoin - 0.10f * std::clamp(wingParam, 0.0f, 1.0f) - 0.07f * closedAmt, 0.36f, 0.84f);
-            float lidThick = eyeW * (0.044f + 0.026f * std::min(wingParam, 1.1f)) * thickParam * shapeThickMul * (1.0f + 0.16f * closedAmt);
+            float tJoin = (0.62f - 0.10f * std::clamp(wingParam, 0.0f, 1.0f)) - 0.08f * closedAmt;
+            float lidThick = eyeW * (0.044f + 0.026f * wingParam) * (1.0f + 0.18f * closedAmt);
             auto lidHeightAt = [&](float t) -> float {
-                // Full smooth inner-corner reach right down to t=0.0 (no sudden gap near tear duct!)
-                float ramp = std::clamp(t / 0.22f, 0.0f, 1.0f);
-                float minT = eyeW * 0.016f * std::clamp(thickParam, 0.6f, 1.3f);
-                return minT + (lidThick - minT) * std::pow(ramp, 0.75f);
+                float ramp = std::clamp(t / 0.26f, 0.0f, 1.0f);
+                return eyeW * 0.016f + (lidThick - eyeW * 0.016f) * std::pow(ramp, 0.82f);
             };
 
             float zJoin = zOuter;
@@ -661,7 +609,7 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
             glm::vec2 pJoinTop = pJoinBot + eyeUp * lidHeightAt(tJoin);
 
             glm::vec2 straightMid = glm::mix(pJoinTop, wingTip, 0.50f);
-            glm::vec2 topCtrl = straightMid - eyeUp * (eyeW * curveSag * std::clamp(wingParam, 0.0f, 1.2f));
+            glm::vec2 topCtrl = straightMid - eyeUp * (eyeW * 0.016f * std::clamp(wingParam, 0.0f, 1.0f));
             auto evalTopWing = [&](float u) -> glm::vec2 {
                 float iu = 1.0f - u;
                 return pJoinTop * (iu * iu) + topCtrl * (2.0f * iu * u) + wingTip * (u * u);
@@ -671,10 +619,8 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
             std::vector<float> botZC, topZC;
             botC.reserve(56); topC.reserve(56); botZC.reserve(56); topZC.reserve(56);
 
-            // STRICTLY LOCAL outer-lid depth for wing bridge (NEVER borrows browApex.z across the eye -> 0 rotation bugs!)
-            float zOuterLidFront = std::min({upZ[6], upZ[7], upZ[8]});
+            float zLidFront = std::min({upZ[4], upZ[5], upZ[6], face.landmarks[browApexIdx].z, zBrowTail});
 
-            // Section 1: Inner corner (t=0.0) -> upper arch (tJoin), strictly local Z per vertex!
             constexpr int kInnerSegs = 20;
             for (int i = 0; i <= kInnerSegs; ++i) {
                 float t = tJoin * (static_cast<float>(i) / static_cast<float>(kInnerSegs));
@@ -683,10 +629,9 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
                 botC.push_back(b);
                 topC.push_back(b + eyeUp * lidHeightAt(t));
                 botZC.push_back(pz);
-                topZC.push_back(pz);
+                topZC.push_back(std::min(pz, zLidFront));
             }
 
-            // Section 2: Joined outer triangle (bridges smoothly over outer eyelid to pOuter — 100% SOLID FILLED!)
             float joinProj  = glm::dot(pJoinTop - pInner, eyeOut);
             float outerProj = glm::dot(pOuter   - pInner, eyeOut);
             float tipProj   = glm::dot(wingTip  - pInner, eyeOut);
@@ -699,36 +644,33 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
                 float pz = zOuter;
                 glm::vec2 b = sampleUpper(t, pz);
                 glm::vec2 tp = evalTopWing(uMid * f);
-                float minBridge = eyeW * 0.022f * std::clamp(thickParam, 0.5f, 1.4f);
-                if (glm::dot(tp - b, eyeUp) < minBridge) {
-                    tp = b + eyeUp * minBridge;
+                if (glm::dot(tp - b, eyeUp) < eyeW * 0.026f) {
+                    tp = b + eyeUp * (eyeW * 0.026f);
                 }
                 botC.push_back(b);
                 topC.push_back(tp);
-                float frontZ = std::min(pz, zOuterLidFront);
+                float frontZ = std::min(pz, zLidFront);
                 botZC.push_back(frontZ);
                 topZC.push_back(frontZ);
             }
 
-            // Section 3: Crisp outer wing blade (pOuter -> razor-sharp wingTip!)
             constexpr int kTipSegs = 14;
             for (int i = 1; i <= kTipSegs; ++i) {
                 float f = static_cast<float>(i) / static_cast<float>(kTipSegs);
                 glm::vec2 b = glm::mix(pOuter, wingTip, f);
                 glm::vec2 tp = evalTopWing(uMid + (1.0f - uMid) * f);
-                float pz = std::min(glm::mix(zOuter, wingTipZ, f), zOuterLidFront);
+                float pz = std::min(glm::mix(zOuter, wingTipZ, f), zLidFront);
                 botC.push_back(b);
                 topC.push_back(tp);
                 botZC.push_back(pz);
                 topZC.push_back(pz);
             }
 
-            drawRibbon(botC, topC, botZC, topZC, eyeVis, linerCol, params.makeupLiner * opacityScale, shapeSmudge);
+            drawRibbon(botC, topC, botZC, topZC, eyeVis, linerCol, params.makeupLiner * opacityScale, smudge);
         }
 
         // -----------------------------------------------------------------
         // PART 2 (OPTIONAL, OFF BY DEFAULT): SOFT SMOKY OUTER-LOWER SHADOW-LINER
-        // (Inner-corner '<' hook removed per user preference!)
         // -----------------------------------------------------------------
         if (params.makeupInnerLowerLiner > 0.01f) {
             const float ilAmt = std::clamp(params.makeupInnerLowerLiner, 0.0f, 1.2f);
@@ -738,11 +680,11 @@ void OverlayRenderer::DrawRealisticEyeliner(const FaceTrackingResult& face, cons
             for (int i = 0; i <= kLoSegs; ++i) {
                 float f = static_cast<float>(i) / static_cast<float>(kLoSegs);
                 float t = 0.50f + 0.50f * f;
-                float pz = loZ[8];
-                glm::vec2 base = sampleLower(t, pz) - eyeUp * (eyeW * 0.006f);
+                float pz = loZ[9];
+                glm::vec2 base = sampleLower(t, pz);
                 float bell = std::sin(f * kPi * 0.90f);
                 float wThick = eyeW * 0.048f * bell;
-                lt.push_back(base + eyeUp * (eyeW * 0.004f * bell));
+                lt.push_back(base + eyeUp * (eyeW * 0.005f * bell));
                 lb.push_back(base - eyeUp * wThick);
                 lz.push_back(pz);
             }
@@ -805,10 +747,10 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
         return 0.5f * ((2.0f * b) + (-a + c) * t + (2.0f * a - 5.0f * b + 4.0f * c - d) * t2 + (-a + 3.0f * b - 3.0f * c + d) * t3);
     };
 
-    static const int kUpperEyeA[9] = {133, 173, 157, 158, 159, 160, 161, 246, 33};
-    static const int kUpperEyeB[9] = {362, 398, 384, 385, 386, 387, 388, 466, 263};
-    static const int kLowerEyeA[9] = {133, 155, 154, 153, 145, 144, 163, 7, 33};
-    static const int kLowerEyeB[9] = {362, 382, 381, 380, 374, 373, 390, 249, 263};
+    static const int kUpperEyeA[10] = {133, 173, 157, 158, 159, 160, 161, 246, 33, 130};
+    static const int kUpperEyeB[10] = {362, 398, 384, 385, 386, 387, 388, 466, 263, 359};
+    static const int kLowerEyeA[10] = {133, 155, 154, 153, 145, 144, 163, 7, 33, 130};
+    static const int kLowerEyeB[10] = {362, 382, 381, 380, 374, 373, 390, 249, 263, 359};
 
     auto flushLashMesh = [&](GLuint texId, const std::vector<SpriteVertex>& verts) {
         if (!texId || verts.empty()) return;
@@ -848,72 +790,62 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
     };
 
     // Compute 2D projected eye widths for smooth side-profile far-eye occlusion fade!
-    float w2DA = glm::length(glm::vec2((face.landmarks[33].x - face.landmarks[133].x) * aspect,
-                                       face.landmarks[33].y - face.landmarks[133].y));
-    float w2DB = glm::length(glm::vec2((face.landmarks[263].x - face.landmarks[362].x) * aspect,
-                                       face.landmarks[263].y - face.landmarks[362].y));
+    float w2DA = glm::length(glm::vec2((face.landmarks[130].x - face.landmarks[133].x) * aspect,
+                                       face.landmarks[130].y - face.landmarks[133].y));
+    float w2DB = glm::length(glm::vec2((face.landmarks[359].x - face.landmarks[362].x) * aspect,
+                                       face.landmarks[359].y - face.landmarks[362].y));
     float maxEyeW2D = std::max(0.01f, std::max(w2DA, w2DB));
 
-    // --- 1. UPPER 3D HIGH D-CURL MANGA CLUSTER LASHES ---
+    // --- 1. ORIGINAL UPPER 3D MANGA CLUSTER LASHES (exact bf3562e!) ---
     if (drawUpper) {
-        const float lashStrength = std::clamp(params.makeupLashes, 0.0f, 1.55f);
+        const float lashStrength = std::clamp(params.makeupLashes, 0.0f, 1.2f);
         std::vector<SpriteVertex> verts;
         verts.reserve(2 * 20 * 2 * 6);
 
-        auto emitUpperRibbon = [&](const int* indices, int browApexIdx) {
-            glm::vec3 lid3D[9];
-            for (int i = 0; i < 9; ++i) lid3D[i] = p3D(indices[i]);
-            glm::vec3 eyeVec = lid3D[8] - lid3D[0];
+        auto emitUpperRibbon = [&](const int* indices) {
+            glm::vec3 lid3D[10];
+            for (int i = 0; i < 10; ++i) lid3D[i] = p3D(indices[i]);
+            glm::vec3 eyeVec = lid3D[9] - lid3D[0];
             float eyeW3D = glm::length(eyeVec);
             if (eyeW3D < 0.012f) return;
             glm::vec3 eyeOut = eyeVec / eyeW3D;
 
-            float w2D = glm::length(glm::vec2((face.landmarks[indices[8]].x - face.landmarks[indices[0]].x) * aspect,
-                                              face.landmarks[indices[8]].y - face.landmarks[indices[0]].y));
+            float w2D = glm::length(glm::vec2((face.landmarks[indices[9]].x - face.landmarks[indices[0]].x) * aspect,
+                                              face.landmarks[indices[9]].y - face.landmarks[indices[0]].y));
             float profileVis = std::clamp((w2D / maxEyeW2D - 0.36f) / 0.32f, 0.0f, 1.0f);
             if (profileVis <= 0.02f) return;
 
             bool isDisplayLeft = (face.landmarks[indices[4]].x < face.noseTip.x);
             float closedAmt = std::clamp(isDisplayLeft ? face.leftEyeClosed : face.rightEyeClosed, 0.0f, 1.0f);
 
-            // Brow-aware safety ceiling so even maximum doll lashes curl gracefully WITHOUT crossing eyebrows!
-            float browGap3D = std::max(eyeW3D * 0.36f, glm::dot(p3D(browApexIdx) - lid3D[4], Up));
-
             constexpr int kCols = 20;
             glm::vec3 rowRoot[kCols + 1], rowMid[kCols + 1], rowTip[kCols + 1];
-            // Balanced D-curl proportion: lush & clearly visible straight-on at 0.85, dramatic big doll lashes at 1.50!
-            float desiredH = eyeW3D * (0.25f + 0.24f * lashStrength);
-            const float lashHeight3D = std::min(desiredH, browGap3D * (0.76f + 0.16f * closedAmt));
+            const float lashHeight3D = eyeW3D * (0.33f + 0.15f * lashStrength);
 
             for (int c = 0; c <= kCols; ++c) {
                 float u = static_cast<float>(c) / static_cast<float>(kCols);
                 glm::vec3 root;
-                if (u <= 0.94f) {
-                    float fIdx = (u / 0.94f) * 8.0f;
-                    int s = std::clamp(static_cast<int>(fIdx), 0, 7);
+                if (u <= 0.92f) {
+                    float fIdx = (u / 0.92f) * 9.0f;
+                    int s = std::clamp(static_cast<int>(fIdx), 0, 8);
                     float lt = fIdx - static_cast<float>(s);
-                    root = evalCR3(lid3D[std::max(0, s - 1)], lid3D[s], lid3D[s + 1], lid3D[std::min(8, s + 2)], lt);
+                    root = evalCR3(lid3D[std::max(0, s - 1)], lid3D[s], lid3D[s + 1], lid3D[std::min(9, s + 2)], lt);
                 } else {
-                    float wf = (u - 0.94f) / 0.06f;
-                    root = lid3D[8] + (eyeOut * 0.92f + Up * 0.36f) * (eyeW3D * 0.06f * wf);
+                    float wf = (u - 0.92f) / 0.08f;
+                    root = lid3D[9] + (eyeOut * 0.92f + Up * 0.36f) * (eyeW3D * 0.08f * wf);
                 }
-                // Sit 0.0px FLUSH directly on the real upper lashline root (ZERO floating gap open OR half-closed!)
-                root += Forward * (0.016f * eyeW3D);
+                root += Forward * (0.014f * eyeW3D);
 
-                // TRUE HIGH D-CURL 3D GEOMETRY:
-                // Open eye looking straight ahead: curls gracefully forward (0.42) & boldly upward (0.91..0.97)
-                // so >90% of the sculpted manga spikes show clearly straight-on, lift in 3D on side turns,
-                // and sweep luxuriously downward on blink/closed eyes!
-                float fanOut = -0.06f + 0.56f * u;
-                glm::vec3 midDir = glm::normalize(Forward * (0.42f + 0.30f * closedAmt)
-                                                  + eyeOut * (fanOut * 0.38f)
-                                                  + Up * (0.91f - 1.28f * closedAmt));
-                glm::vec3 tipDir = glm::normalize(Forward * (0.24f + 0.44f * closedAmt)
-                                                  + eyeOut * (fanOut * 0.58f)
-                                                  + Up * (0.97f - 1.38f * closedAmt));
+                float fanOut = -0.08f + 0.60f * u;
+                glm::vec3 midDir = glm::normalize(Forward * 0.80f
+                                                  + eyeOut * (fanOut * 0.40f)
+                                                  + Up * (0.52f - 0.80f * closedAmt));
+                glm::vec3 tipDir = glm::normalize(Forward * (0.42f + 0.42f * closedAmt)
+                                                  + eyeOut * (fanOut * 0.68f)
+                                                  + Up * (0.90f - 1.22f * closedAmt));
 
-                float localH = lashHeight3D * (0.92f + 0.08f * std::sin(u * kPi));
-                glm::vec3 mid = root + midDir * (localH * 0.50f);
+                float localH = lashHeight3D * (0.90f + 0.08f * std::sin(u * kPi));
+                glm::vec3 mid = root + midDir * (localH * 0.52f);
                 glm::vec3 tip = root + tipDir * localH;
 
                 rowRoot[c] = projectWorld(root);
@@ -921,7 +853,7 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
                 rowTip[c]  = projectWorld(tip);
             }
 
-            float alpha = std::clamp(0.48f + 0.52f * std::min(lashStrength, 1.0f), 0.0f, 0.98f) * profileVis;
+            float alpha = std::clamp(0.45f + 0.55f * lashStrength, 0.0f, 0.98f) * profileVis;
             glm::vec4 tint(1.0f, 1.0f, 1.0f, alpha);
             for (int c = 0; c < kCols; ++c) {
                 float u0 = static_cast<float>(c) / static_cast<float>(kCols);
@@ -942,49 +874,48 @@ void OverlayRenderer::Draw3DEyelashes(const FaceTrackingResult& face, const Filt
             }
         };
 
-        emitUpperRibbon(kUpperEyeA, 105);
-        emitUpperRibbon(kUpperEyeB, 334);
+        emitUpperRibbon(kUpperEyeA);
+        emitUpperRibbon(kUpperEyeB);
         flushLashMesh(m_animeUpperLashTex, verts);
     }
 
-    // --- 2. LOWER 3D ANIME LASHES (SEPARATE!) ---
+    // --- 2. ORIGINAL LOWER 3D ANIME LASHES (OPTIONAL, OFF BY DEFAULT!) ---
     if (drawLower) {
-        const float lowStrength = std::clamp(params.makeupLowerLashes, 0.0f, 1.55f);
+        const float lowStrength = std::clamp(params.makeupLowerLashes, 0.0f, 1.2f);
         std::vector<SpriteVertex> verts;
         verts.reserve(2 * 16 * 2 * 6);
 
         auto emitLowerRibbon = [&](const int* indices) {
-            glm::vec3 lid3D[9];
-            for (int i = 0; i < 9; ++i) lid3D[i] = p3D(indices[i]);
-            glm::vec3 eyeVec = lid3D[8] - lid3D[0];
+            glm::vec3 lid3D[10];
+            for (int i = 0; i < 10; ++i) lid3D[i] = p3D(indices[i]);
+            glm::vec3 eyeVec = lid3D[9] - lid3D[0];
             float eyeW3D = glm::length(eyeVec);
             if (eyeW3D < 0.012f) return;
             glm::vec3 eyeOut = eyeVec / eyeW3D;
 
             bool isDisplayLeft = (face.landmarks[indices[4]].x < face.noseTip.x);
             float closedAmt = std::clamp(isDisplayLeft ? face.leftEyeClosed : face.rightEyeClosed, 0.0f, 1.0f);
-            float w2D = glm::length(glm::vec2((face.landmarks[indices[8]].x - face.landmarks[indices[0]].x) * aspect,
-                                              face.landmarks[indices[8]].y - face.landmarks[indices[0]].y));
+            float w2D = glm::length(glm::vec2((face.landmarks[indices[9]].x - face.landmarks[indices[0]].x) * aspect,
+                                              face.landmarks[indices[9]].y - face.landmarks[indices[0]].y));
             float profileVis = std::clamp((w2D / maxEyeW2D - 0.36f) / 0.32f, 0.0f, 1.0f);
             float blinkVis = (1.0f - std::clamp((closedAmt - 0.35f) / 0.45f, 0.0f, 1.0f)) * profileVis;
             if (blinkVis <= 0.02f) return;
 
             constexpr int kCols = 16;
             glm::vec3 rowRoot[kCols + 1], rowMid[kCols + 1], rowTip[kCols + 1];
-            const float lashH = eyeW3D * (0.14f + 0.10f * lowStrength);
+            const float lashH = eyeW3D * (0.12f + 0.055f * lowStrength);
 
             for (int c = 0; c <= kCols; ++c) {
                 float u = static_cast<float>(c) / static_cast<float>(kCols);
-                float fIdx = u * 8.0f;
-                int s = std::clamp(static_cast<int>(fIdx), 0, 7);
+                float fIdx = u * 9.0f;
+                int s = std::clamp(static_cast<int>(fIdx), 0, 8);
                 float lt = fIdx - static_cast<float>(s);
-                glm::vec3 root = evalCR3(lid3D[std::max(0, s - 1)], lid3D[s], lid3D[s + 1], lid3D[std::min(8, s + 2)], lt);
-                // Lower lid landmarks already sit on the true outer lower lashline -> tiny 0.008 flush offset!
-                root += Forward * (0.014f * eyeW3D) - Up * (0.008f * eyeW3D);
+                glm::vec3 root = evalCR3(lid3D[std::max(0, s - 1)], lid3D[s], lid3D[s + 1], lid3D[std::min(9, s + 2)], lt);
+                root += Forward * (0.012f * eyeW3D) - Up * (0.014f * eyeW3D);
 
                 float fanOut = -0.06f + 0.46f * u;
-                glm::vec3 midDir = glm::normalize(Forward * 0.38f + eyeOut * (fanOut * 0.34f) - Up * 0.92f);
-                glm::vec3 tipDir = glm::normalize(Forward * 0.22f + eyeOut * (fanOut * 0.52f) - Up * 0.97f);
+                glm::vec3 midDir = glm::normalize(Forward * 0.70f + eyeOut * (fanOut * 0.36f) - Up * 0.68f);
+                glm::vec3 tipDir = glm::normalize(Forward * 0.42f + eyeOut * (fanOut * 0.56f) - Up * 0.88f);
 
                 glm::vec3 mid = root + midDir * (lashH * 0.52f);
                 glm::vec3 tip = root + tipDir * lashH;
