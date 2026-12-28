@@ -68,7 +68,7 @@ FaceTracker::FaceTracker() {
         70, 105, 300, 334
     };
     for (int idx : kSmoothEyeIdx) {
-        m_landmarkFilters[idx].Configure(4.6f, 115.0f, 12.0f);
+        m_landmarkFilters[idx].Configure(6.0f, 140.0f, 14.0f);
     }
 
     // Rock-solid studio lip filters: ultra-calm at rest (2.0 Hz eliminates idle shimmer/glitching!),
@@ -834,9 +834,10 @@ void FaceTracker::RefineEyesNeural(const FrameRGB& frame,
     const float sideL = std::max(wL, maxW * 0.90f) * 2.3f;
     const float sideR = std::max(wR, maxW * 0.90f) * 2.3f;
 
-    // Smoothly fade neural crop out on strong side-profile yaw so rotated faces stay 100% rock-solid!
-    const float blendL = SmoothMap(wL / maxW, 0.70f, 0.88f) * SmoothMap(wL, 16.0f, 26.0f);
-    const float blendR = SmoothMap(wR / maxW, 0.70f, 0.88f) * SmoothMap(wR, 16.0f, 26.0f);
+    // Keep full neural eye accuracy up to ~40 deg yaw (crop is spine-aligned & un-foreshortened!),
+    // smoothly fading back to 3D FaceLandmarker only on steep side profiles!
+    const float blendL = SmoothMap(wL / maxW, 0.56f, 0.74f) * SmoothMap(wL, 15.0f, 24.0f);
+    const float blendR = SmoothMap(wR / maxW, 0.56f, 0.74f) * SmoothMap(wR, 15.0f, 24.0f);
 
     std::array<glm::vec2, 71> ptsL{}, ptsR{};
     bool okL = false, okR = false;
@@ -854,15 +855,15 @@ void FaceTracker::RefineEyesNeural(const FrameRGB& frame,
         okR = futR.get();
     }
 
-    // HYBRID CORNER-ANCHORED VERTICAL FUSION:
-    // 1. Anchors inner & outer corners (33/133/130 & 263/362/359) 100% to 256x256 Attention FaceLandmarker
-    //    -> NEVER shrinks eye width, tracks true pink tear duct & stays rock-solid on head rotation!
-    // 2. Uses 64x64 iris_landmark ONLY for smooth vertical eyelid opening & closed-lashline lock:
-    //    - When OPEN: takes the OUTERMOST smooth eyelid curve (max upper, min lower) so big eyes NEVER shrink!
-    //    - When CLOSING/CLOSED: tracks iris_landmark's exact sub-pixel closed lashline (EAR ~ 0.03)!
+    // TRUE 1:1 CORNER-ANCHORED NEURAL EYE FUSION:
+    // 1. Anchors horizontal eye corners (33/133 & 263/362) to 256x256 Attention FaceLandmarker -> full eye width & exact inner tear duct!
+    // 2. Maps 64x64 iris_landmark's EXACT 1:1 pixel-space vertical eyelid positions directly (NO max-clamping, NO vScale stretch!)
+    //    -> tracks wide-open, looking-down/half-closed, AND tightly closed upper lids with 0.0-pixel floating gap!
+    // 3. When open, softly blends the lower eyelid 30% toward iris_landmark's own outer lower rim (Ring1: irPts[17..23])
+    //    so the lower mesh & lower lashes sit right on the true outer lower lashline instead of cutting across the inner waterline!
     auto fuseCornerAnchoredEye = [&](const int loIdx[9], const int upIdx[7],
                                      const int haloLoIdx[7], const int haloUpIdx[7],
-                                     int browApexIdx,
+                                     int outerHaloIdx, int browApexIdx,
                                      const std::array<glm::vec2, 71>& irPts, float eyeBlend) {
         const glm::vec2 fmOut(lms[loIdx[0]].x * fw, lms[loIdx[0]].y * fh);
         const glm::vec2 fmIn (lms[loIdx[8]].x * fw, lms[loIdx[8]].y * fh);
@@ -878,30 +879,34 @@ void FaceTracker::RefineEyesNeural(const FrameRGB& frame,
         if (upLen < 1.0f) return;
         fmUp /= upLen;
 
-        // Iris landmark local chord frame (index 0 = outer, index 8 = inner)
+        // Measure raw 64x64 neural iris_landmark EAR (open ~ 0.36, half-closed ~ 0.20, tightly closed ~ 0.03!)
         const glm::vec2 irOut(irPts[0].x * fw, irPts[0].y * fh);
         const glm::vec2 irIn (irPts[8].x * fw, irPts[8].y * fh);
-        const glm::vec2 irAxis = irIn - irOut;
-        const float irW = glm::length(irAxis);
-        if (irW < 6.0f) return;
-        const glm::vec2 irDir = irAxis / irW;
-        glm::vec2 irUp(-irDir.y, irDir.x);
-        if (glm::dot(irUp, fmUp) < 0.0f) irUp = -irUp;
-
-        // Measure smooth iris_landmark EAR (open ~ 0.35, tightly closed ~ 0.03!)
+        const float irW = std::max(6.0f, glm::length(irIn - irOut));
         auto dist2 = [&](int a, int b) {
             return std::hypot((irPts[a].x - irPts[b].x) * fw, (irPts[a].y - irPts[b].y) * fh);
         };
-        float irEAR = (dist2(11, 3) + dist2(12, 4) + dist2(13, 5)) / (3.0f * irW);
-        // closeW = 0 when open (EAR >= 0.20), smoothly ramps to 1 when closing/closed (EAR <= 0.11)
-        float closeW = Clamp01((0.20f - irEAR) / 0.10f);
+        const float irEAR = (dist2(11, 3) + dist2(12, 4) + dist2(13, 5)) / (3.0f * irW);
+        // Smooth open factor for lower lashline margin (0 when squinting/closed, 1 when naturally open)
+        const float openMarginW = SmoothMap(irEAR, 0.16f, 0.28f);
 
-        // Preserve full anatomical eye height scale when mapping between irW and fmW
-        float vScale = std::clamp(fmW / irW, 0.90f, 1.24f);
+        // Gently carry corner vertical height (Y along fmUp ONLY) toward iris_landmark's outer/inner corner
+        // so half-closed & closed eyes never pinch upward at the corners while preserving full horizontal width!
+        {
+            float outYDelta = glm::dot(irOut - fmOut, fmUp) * eyeBlend * 0.65f;
+            float inYDelta  = glm::dot(irIn  - fmIn,  fmUp) * eyeBlend * 0.55f;
+            lms[loIdx[0]].x += (fmUp.x * outYDelta) * invW;
+            lms[loIdx[0]].y += (fmUp.y * outYDelta) * invH;
+            lms[loIdx[8]].x += (fmUp.x * inYDelta)  * invW;
+            lms[loIdx[8]].y += (fmUp.y * inYDelta)  * invH;
+            // Keep outer halo corner (130/359) vertically aligned with the eye corner too
+            lms[outerHaloIdx].x += (fmUp.x * outYDelta) * invW;
+            lms[outerHaloIdx].y += (fmUp.y * outYDelta) * invH;
+        }
 
-        // 7 interior upper points (irPts[9..15] -> upIdx[0..6]) and 7 interior lower points (irPts[1..7] -> loIdx[1..7])
+        // 7 interior upper points (irPts[9..15] -> upIdx[0..6]) & 7 interior lower points (irPts[1..7] -> loIdx[1..7])
         for (int k = 0; k < 7; ++k) {
-            // --- UPPER LID ---
+            // --- UPPER LID: 100% faithful 1:1 pixel vertical lock to 64x64 iris_landmark! ---
             {
                 int lmId = upIdx[k];
                 glm::vec2 fmPt(lms[lmId].x * fw, lms[lmId].y * fh);
@@ -909,40 +914,37 @@ void FaceTracker::RefineEyesNeural(const FrameRGB& frame,
                 float fmV = glm::dot(fmPt - fmOut, fmUp);
 
                 glm::vec2 irPt(irPts[9 + k].x * fw, irPts[9 + k].y * fh);
-                float irV = glm::dot(irPt - irOut, irUp) * vScale;
+                float irV = glm::dot(irPt - fmOut, fmUp);
 
-                // Open eye: NEVER pull upper lid downward into the eyeball (take max -> preserves full big eyes!)
-                // Closed eye: smoothly snap down onto iris_landmark's exact closed eyelash seam!
-                float openV   = std::max(fmV, irV);
-                float targetV = openV * (1.0f - closeW) + irV * closeW;
-                float newV    = fmV * (1.0f - eyeBlend) + targetV * eyeBlend;
-                float dv      = newV - fmV;
+                float newV = fmV * (1.0f - eyeBlend) + irV * eyeBlend;
+                float dv   = newV - fmV;
 
                 glm::vec2 outPt = fmOut + fmDir * fmU + fmUp * newV;
                 lms[lmId].x = outPt.x * invW;
                 lms[lmId].y = outPt.y * invH;
 
-                // Carry halo x2 upper crease smoothly by 60% of lid movement (keeps eye mesh 100% smooth!)
+                // Carry halo x2 upper crease smoothly by 60% of lid movement
                 int hId = haloUpIdx[k];
                 lms[hId].x += (fmUp.x * dv * 0.60f) * invW;
                 lms[hId].y += (fmUp.y * dv * 0.60f) * invH;
             }
-            // --- LOWER LID ---
+            // --- LOWER LID: 1:1 iris_landmark lower lid + smooth anatomical outer waterline rim (irPts[17..23]) when open! ---
             {
                 int lmId = loIdx[1 + k];
                 glm::vec2 fmPt(lms[lmId].x * fw, lms[lmId].y * fh);
                 float fmU = glm::dot(fmPt - fmOut, fmDir);
                 float fmV = glm::dot(fmPt - fmOut, fmUp);
 
-                glm::vec2 irPt(irPts[1 + k].x * fw, irPts[1 + k].y * fh);
-                float irV = glm::dot(irPt - irOut, irUp) * vScale;
+                glm::vec2 irInnerRim(irPts[1 + k].x * fw,  irPts[1 + k].y * fh);
+                glm::vec2 irOuterRim(irPts[17 + k].x * fw, irPts[17 + k].y * fh);
+                // Smoothly step 32% from wet inner waterline to neural outer lashline rim when eye is open
+                // (fades to 0% as eye closes so upper & lower lids meet 0.0px flush on closed lashes!)
+                float rimFrac = 0.32f * openMarginW;
+                glm::vec2 irPt = irInnerRim * (1.0f - rimFrac) + irOuterRim * rimFrac;
+                float irV = glm::dot(irPt - fmOut, fmUp);
 
-                // Open eye: NEVER pull lower lid upward into the iris (take min -> full open lower waterline!)
-                // Closed eye: meet upper lid smoothly at the exact closed eyelash seam!
-                float openV   = std::min(fmV, irV);
-                float targetV = openV * (1.0f - closeW) + irV * closeW;
-                float newV    = fmV * (1.0f - eyeBlend) + targetV * eyeBlend;
-                float dv      = newV - fmV;
+                float newV = fmV * (1.0f - eyeBlend) + irV * eyeBlend;
+                float dv   = newV - fmV;
 
                 glm::vec2 outPt = fmOut + fmDir * fmU + fmUp * newV;
                 lms[lmId].x = outPt.x * invW;
@@ -965,8 +967,8 @@ void FaceTracker::RefineEyesNeural(const FrameRGB& frame,
     static const int kHaloLoR[7] = {255, 339, 254, 253, 252, 256, 341};
     static const int kHaloUpR[7] = {467, 260, 259, 257, 258, 286, 414};
 
-    if (okL) fuseCornerAnchoredEye(kLoL, kUpL, kHaloLoL, kHaloUpL, 105, ptsL, blendL);
-    if (okR) fuseCornerAnchoredEye(kLoR, kUpR, kHaloLoR, kHaloUpR, 334, ptsR, blendR);
+    if (okL) fuseCornerAnchoredEye(kLoL, kUpL, kHaloLoL, kHaloUpL, 130, 105, ptsL, blendL);
+    if (okR) fuseCornerAnchoredEye(kLoR, kUpR, kHaloLoR, kHaloUpR, 359, 334, ptsR, blendR);
 }
 
 void FaceTracker::ComputeAnchorsAndExpressions(FaceTrackingResult& res, float aspectRatio, float dtSeconds) {
